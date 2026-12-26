@@ -281,39 +281,111 @@ export function EmployeeDocumentSheet({
 
     try {
       const uploadFile = await compressLargeImageIfNeeded(file);
-      const fd = new FormData();
-      fd.append("file", uploadFile);
-      fd.append("documentType", documentType);
-      fd.append("title", resolvedTitle);
-      fd.append("documentNumber", documentNumber);
-      fd.append("issuedAt", issuedAt);
-      fd.append("expiresAt", expiresAt);
-      fd.append("notes", notes);
-      if (replaceTarget?.id) {
-        fd.append("replaceDocumentId", replaceTarget.id);
-      }
 
-      const res = await fetch(`/api/employees/${employeeId}/documents`, {
-        method: "POST",
-        body: fd,
-      });
-      const raw = await res.text();
-      let data: { error?: string } | null = null;
-      if (raw) {
-        try {
-          data = JSON.parse(raw) as { error?: string };
-        } catch {
-          data = null;
+      async function readErrorResponse(res: Response) {
+        const raw = await res.text();
+        let data: { error?: string } | null = null;
+        if (raw) {
+          try {
+            data = JSON.parse(raw) as { error?: string };
+          } catch {
+            data = null;
+          }
         }
-      }
-
-      if (!res.ok) {
         if (res.status === 413) {
-          setError("Upload too large (HTTP 413). Please use a smaller file.");
-        } else {
-          setError(data?.error ?? `Upload failed (HTTP ${res.status}).`);
+          return "Upload too large (HTTP 413). Please use a smaller file.";
         }
+        return data?.error ?? `Upload failed (HTTP ${res.status}).`;
+      }
+
+      // 1. Try direct-to-storage presigned PUT first to bypass CDN/WAF body limits.
+      let uploadedViaPresign = false;
+      const presignRes = await fetch(
+        `/api/employees/${employeeId}/documents/presign`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: uploadFile.name,
+            mimeType: uploadFile.type,
+            fileSize: uploadFile.size,
+            documentType,
+          }),
+        }
+      );
+
+      if (presignRes.ok) {
+        const { uploadUrl, r2Key } = (await presignRes.json()) as {
+          uploadUrl: string;
+          r2Key: string;
+        };
+
+        try {
+          const putRes = await fetch(uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": uploadFile.type },
+            body: uploadFile,
+          });
+
+          if (putRes.ok) {
+            const completeRes = await fetch(
+              `/api/employees/${employeeId}/documents`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  r2Key,
+                  fileName: uploadFile.name,
+                  mimeType: uploadFile.type,
+                  fileSize: uploadFile.size,
+                  documentType,
+                  title: resolvedTitle,
+                  documentNumber,
+                  issuedAt,
+                  expiresAt,
+                  notes,
+                  replaceDocumentId: replaceTarget?.id ?? null,
+                }),
+              }
+            );
+
+            if (!completeRes.ok) {
+              setError(await readErrorResponse(completeRes));
+              return;
+            }
+            uploadedViaPresign = true;
+          }
+        } catch {
+          // CORS or network error on direct PUT: fall back to server multipart upload below.
+        }
+      } else if (presignRes.status === 401 || presignRes.status === 503) {
+        setError(await readErrorResponse(presignRes));
         return;
+      }
+
+      // 2. Fallback to multipart upload through the API route if presigned PUT was unavailable.
+      if (!uploadedViaPresign) {
+        const fd = new FormData();
+        fd.append("file", uploadFile);
+        fd.append("documentType", documentType);
+        fd.append("title", resolvedTitle);
+        fd.append("documentNumber", documentNumber);
+        fd.append("issuedAt", issuedAt);
+        fd.append("expiresAt", expiresAt);
+        fd.append("notes", notes);
+        if (replaceTarget?.id) {
+          fd.append("replaceDocumentId", replaceTarget.id);
+        }
+
+        const res = await fetch(`/api/employees/${employeeId}/documents`, {
+          method: "POST",
+          body: fd,
+        });
+
+        if (!res.ok) {
+          setError(await readErrorResponse(res));
+          return;
+        }
       }
 
       toast({
