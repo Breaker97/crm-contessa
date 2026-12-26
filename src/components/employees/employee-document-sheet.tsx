@@ -46,6 +46,65 @@ const DEFAULT_TITLE_BY_TYPE: Record<string, string> = {
   MEDICAL_INSURANCE: "Medical Insurance",
 };
 
+const IMAGE_COMPRESSION_THRESHOLD_BYTES = 2 * 1024 * 1024;
+const COMPRESSIBLE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+/**
+ * Compress large raster images client-side before upload so phone photos
+ * stay under hosting request-body limits (e.g., AWS Amplify SSR ~4.5-6 MB).
+ */
+async function compressLargeImageIfNeeded(input: File): Promise<File> {
+  if (
+    input.size <= IMAGE_COMPRESSION_THRESHOLD_BYTES ||
+    !COMPRESSIBLE_IMAGE_TYPES.has(input.type)
+  ) {
+    return input;
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(input);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Image decode failed"));
+        image.src = objectUrl;
+      });
+
+      const maxDim = 2000;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return input;
+
+      ctx.drawImage(img, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.85)
+      );
+      if (!blob || blob.size >= input.size) return input;
+
+      const baseName = input.name.replace(/\.[^.]+$/, "") || "document";
+      return new File([blob], `${baseName}.jpg`, {
+        type: "image/jpeg",
+        lastModified: Date.now(),
+      });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return input;
+  }
+}
+
 interface EmployeeDocumentSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -221,8 +280,9 @@ export function EmployeeDocumentSheet({
     setUploading(true);
 
     try {
+      const uploadFile = await compressLargeImageIfNeeded(file);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", uploadFile);
       fd.append("documentType", documentType);
       fd.append("title", resolvedTitle);
       fd.append("documentNumber", documentNumber);
@@ -237,10 +297,22 @@ export function EmployeeDocumentSheet({
         method: "POST",
         body: fd,
       });
-      const data = await res.json();
+      const raw = await res.text();
+      let data: { error?: string } | null = null;
+      if (raw) {
+        try {
+          data = JSON.parse(raw) as { error?: string };
+        } catch {
+          data = null;
+        }
+      }
 
       if (!res.ok) {
-        setError(data.error ?? "Upload failed.");
+        if (res.status === 413) {
+          setError("Upload too large (HTTP 413). Please use a smaller file.");
+        } else {
+          setError(data?.error ?? `Upload failed (HTTP ${res.status}).`);
+        }
         return;
       }
 
