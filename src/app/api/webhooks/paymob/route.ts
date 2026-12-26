@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { verifyPaymobHmac } from "@/lib/integrations/paymob";
 import { recordAuditLog } from "@/lib/services/audit.service";
+import { dispatchOrderCreatedNotifications } from "@/lib/services/communications.service";
+import { scheduleUrgentOrderReminder } from "@/lib/services/urgent-reminder.service";
 
 export async function POST(request: NextRequest) {
   const hmac = request.nextUrl.searchParams.get("hmac");
@@ -67,6 +69,7 @@ export async function POST(request: NextRequest) {
     const order = await tx.order.findUnique({
       where: { orderNumber: merchantOrderNumber },
       include: {
+        customer: true,
         payments: {
           where: { status: "PAID" },
           select: { amount: true },
@@ -76,6 +79,14 @@ export async function POST(request: NextRequest) {
 
     if (!order) {
       return { notFound: true as const };
+    }
+
+    const orderTotal = Number(order.totalAmount);
+    const wasDraft = order.status === "DRAFT";
+
+    // Server-side verification: Draft orders require full payment matching DB total
+    if (wasDraft && amountAed + 0.01 < orderTotal) {
+      return { amountMismatch: true as const, orderId: order.id };
     }
 
     const payment = await tx.payment.create({
@@ -93,30 +104,71 @@ export async function POST(request: NextRequest) {
 
     const totalPaid =
       order.payments.reduce((sum, p) => sum + Number(p.amount), 0) + amountAed;
-    const orderTotal = Number(order.totalAmount);
     const nextPaymentStatus =
-      totalPaid >= orderTotal ? "PAID" : "PARTIALLY_PAID";
+      totalPaid >= orderTotal - 0.01 ? "PAID" : "PARTIALLY_PAID";
 
     await tx.order.update({
       where: { id: order.id },
-      data: { paymentStatus: nextPaymentStatus },
-    });
-
-    await tx.customer.update({
-      where: { id: order.customerId },
       data: {
-        outstandingBalance: { decrement: amountAed },
+        paymentStatus: nextPaymentStatus,
+        ...(wasDraft ? { status: "CONFIRMED" } : {}),
       },
     });
 
+    if (wasDraft) {
+      await tx.customer.update({
+        where: { id: order.customerId },
+        data: {
+          totalOrders: { increment: 1 },
+          totalSpent: { increment: orderTotal },
+          ...(totalPaid < orderTotal - 0.01
+            ? { outstandingBalance: { increment: orderTotal - totalPaid } }
+            : {}),
+          lastOrderDate: new Date(),
+        },
+      });
+    } else {
+      await tx.customer.update({
+        where: { id: order.customerId },
+        data: {
+          outstandingBalance: { decrement: amountAed },
+        },
+      });
+    }
+
     return {
       duplicate: false as const,
+      wasDraft,
       orderId: order.id,
+      orderNumber: order.orderNumber,
+      totalAmount: order.totalAmount,
+      expectedDeliveryDate: order.expectedDeliveryDate,
+      customer: order.customer,
       paymentId: payment.id,
     };
   });
 
-  if (!result.duplicate && !("notFound" in result)) {
+  if (!result.duplicate && !("notFound" in result) && !("amountMismatch" in result)) {
+    if (result.wasDraft) {
+      if (result.expectedDeliveryDate) {
+        scheduleUrgentOrderReminder({
+          orderId: result.orderId,
+          orderNumber: result.orderNumber,
+          expectedDeliveryDate: result.expectedDeliveryDate,
+        }).catch(() => {});
+      }
+      try {
+        await dispatchOrderCreatedNotifications({
+          id: result.orderId,
+          orderNumber: result.orderNumber,
+          totalAmount: result.totalAmount,
+          customer: result.customer,
+        });
+      } catch {
+        // Non-blocking notification failure
+      }
+    }
+
     await recordAuditLog({
       action: "payment.paymob_webhook_settled",
       entity: "Payment",
@@ -126,6 +178,7 @@ export async function POST(request: NextRequest) {
         orderNumber: merchantOrderNumber,
         amountAed,
         paymobRef,
+        promotedFromDraft: result.wasDraft,
       },
     });
   }

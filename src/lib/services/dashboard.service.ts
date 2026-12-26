@@ -46,22 +46,31 @@ export async function getDashboardStats(): Promise<{
 
     const fetchDashboardBatch = () =>
       Promise.all([
-        db.order.count({ where: { orderedAt: { gte: todayStart } } }),
+        db.order.count({
+          where: {
+            status: { not: "DRAFT" },
+            orderedAt: { gte: todayStart },
+          },
+        }),
         db.customer.count(),
         db.product.count(),
         db.order.groupBy({
           by: ["status"],
+          where: { status: { not: "DRAFT" } },
           _count: { id: true },
         }),
         db.order.groupBy({
           by: ["source"],
+          where: { status: { not: "DRAFT" } },
           _count: { id: true },
         }),
         db.order.groupBy({
           by: ["paymentStatus"],
+          where: { status: { not: "DRAFT" } },
           _count: { id: true },
         }),
         db.order.findMany({
+          where: { status: { not: "DRAFT" } },
           take: 6,
           orderBy: { orderedAt: "desc" },
           include: {
@@ -72,7 +81,7 @@ export async function getDashboardStats(): Promise<{
         db.order.findMany({
           where: {
             OR: [{ isUrgent: true }, { expectedDeliveryDate: { not: null } }],
-            status: { notIn: ["DELIVERED", "CANCELLED"] },
+            status: { notIn: ["DRAFT", "DELIVERED", "CANCELLED"] },
           },
           take: 6,
           orderBy: [{ isUrgent: "desc" }, { expectedDeliveryDate: "asc" }],
@@ -82,7 +91,7 @@ export async function getDashboardStats(): Promise<{
           },
         }),
         db.order.findMany({
-          where: { status: { not: "CANCELLED" } },
+          where: { status: { notIn: ["DRAFT", "CANCELLED"] } },
           orderBy: { orderedAt: "asc" },
           select: { totalAmount: true, orderedAt: true },
         }),
@@ -90,7 +99,7 @@ export async function getDashboardStats(): Promise<{
           where: {
             order: {
               isUrgent: true,
-              status: { notIn: ["DELIVERED", "CANCELLED"] },
+              status: { notIn: ["DRAFT", "DELIVERED", "CANCELLED"] },
             },
           },
           _sum: { quantity: true },
@@ -98,7 +107,7 @@ export async function getDashboardStats(): Promise<{
         db.order.count({
           where: {
             isUrgent: true,
-            status: { notIn: ["DELIVERED", "CANCELLED"] },
+            status: { notIn: ["DRAFT", "DELIVERED", "CANCELLED"] },
           },
         }),
       ]);

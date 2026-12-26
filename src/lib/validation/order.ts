@@ -45,9 +45,13 @@ export const orderCreateSchema = z.object({
   source: z
     .enum(["WHATSAPP", "INSTAGRAM", "DIRECT", "WEBSITE", "POPUP_EVENT"])
     .default("WHATSAPP"),
+  discountType: z.enum(["AED", "PERCENT"]).optional().default("AED"),
+  discountValue: z.coerce.number().min(0).optional(),
   discountAmount: z.coerce.number().min(0).default(0),
   shippingFee: z.coerce.number().min(0).default(0),
   includeVat: z.boolean().default(true),
+  paymentOption: z.enum(["COD", "PAYMENT_LINK"]).optional().default("COD"),
+  generatePaymentLinkForCod: z.boolean().optional().default(false),
   tailoringNotes: z.string().trim().max(2000).optional().default(""),
   internalNotes: z.string().trim().max(2000).optional().default(""),
   isUrgent: z.boolean().optional().default(false),
@@ -59,6 +63,7 @@ export const orderCreateSchema = z.object({
 export const orderStatusUpdateSchema = z.object({
   status: z
     .enum([
+      "DRAFT",
       "PENDING",
       "CONFIRMED",
       "PROCESSING",

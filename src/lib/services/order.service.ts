@@ -39,7 +39,7 @@ export async function listOrders(params: {
     AND: [
       params.status && params.status !== "all"
         ? { status: params.status as Prisma.EnumOrderStatusFilter }
-        : {},
+        : { status: { not: "DRAFT" } },
       params.source && params.source !== "all"
         ? { source: params.source as Prisma.EnumOrderSourceFilter }
         : {},
@@ -199,17 +199,71 @@ export async function getOrderById(id: string) {
 
 export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
   const orderNumber = await generateOrderNumber();
+  const isPayByLink = input.paymentOption === "PAYMENT_LINK";
 
-  const subtotal = input.items.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
+  // Server-side price verification: never trust unit prices from the browser
+  const variantIds = input.items
+    .map((i) => i.variantId)
+    .filter((id): id is string => Boolean(id));
+  const productIds = input.items
+    .map((i) => i.productId)
+    .filter((id): id is string => Boolean(id));
+
+  const [dbVariants, dbProducts] = await Promise.all([
+    variantIds.length > 0
+      ? db.productVariant.findMany({
+          where: { id: { in: variantIds } },
+          select: { id: true, price: true },
+        })
+      : Promise.resolve([]),
+    productIds.length > 0
+      ? db.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, title: true, basePrice: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const variantMap = new Map(dbVariants.map((v) => [v.id, Number(v.price)]));
+  const productMap = new Map(
+    dbProducts.map((p) => [p.id, { title: p.title, basePrice: Number(p.basePrice) }])
   );
-  const taxable = Math.max(0, subtotal - input.discountAmount);
-  const vatAmount = input.includeVat
-    ? Number((taxable * 0.05).toFixed(2))
-    : 0;
+
+  const verifiedItems = input.items.map((item) => {
+    let unitPrice = item.unitPrice;
+    if (item.variantId && variantMap.has(item.variantId)) {
+      unitPrice = variantMap.get(item.variantId)!;
+    } else if (item.productId && productMap.has(item.productId)) {
+      unitPrice = productMap.get(item.productId)!.basePrice;
+    }
+    return {
+      ...item,
+      unitPrice: Number(Math.max(0, unitPrice).toFixed(2)),
+    };
+  });
+
+  const subtotal = Number(
+    verifiedItems
+      .reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+      .toFixed(2)
+  );
+
+  const rawDiscount =
+    input.discountType === "PERCENT"
+      ? Number(
+          (
+            (subtotal * Math.min(100, Math.max(0, input.discountValue ?? 0))) /
+            100
+          ).toFixed(2)
+        )
+      : Math.max(0, input.discountValue ?? input.discountAmount);
+  const discountAmount = Number(Math.min(subtotal, rawDiscount).toFixed(2));
+
+  const taxable = Math.max(0, subtotal - discountAmount);
+  // Mandatory 5% UAE VAT computed on the server
+  const vatAmount = Number((taxable * 0.05).toFixed(2));
   const totalAmount = Number(
-    (taxable + vatAmount + input.shippingFee).toFixed(2)
+    (taxable + vatAmount + Math.max(0, input.shippingFee)).toFixed(2)
   );
 
   const expectedDate = input.expectedDeliveryDate?.trim()
@@ -316,14 +370,14 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
         orderNumber,
         customerId,
         shippingAddressId,
-        status: "PENDING",
+        status: isPayByLink ? "DRAFT" : "PENDING",
         paymentStatus: "PENDING",
         source: input.source,
         currency: "AED",
         subtotal,
-        discountAmount: input.discountAmount,
+        discountAmount,
         vatAmount,
-        shippingFee: input.shippingFee,
+        shippingFee: Math.max(0, input.shippingFee),
         totalAmount,
         tailoringNotes: input.tailoringNotes || null,
         internalNotes: input.internalNotes || null,
@@ -331,7 +385,7 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
         expectedDeliveryDate: expectedDate,
         customLabel: input.customLabel?.trim() || null,
         items: {
-          create: input.items.map((item) => ({
+          create: verifiedItems.map((item) => ({
             productId: item.productId || null,
             variantId: item.variantId || null,
             titleSnapshot: item.titleSnapshot,
@@ -348,31 +402,35 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
       include: { items: true, customer: true },
     });
 
-    await tx.customer.update({
-      where: { id: customerId },
-      data: {
-        totalOrders: { increment: 1 },
-        totalSpent: { increment: totalAmount },
-        outstandingBalance: { increment: totalAmount },
-        lastOrderDate: new Date(),
-      },
-    });
+    if (!isPayByLink) {
+      await tx.customer.update({
+        where: { id: customerId },
+        data: {
+          totalOrders: { increment: 1 },
+          totalSpent: { increment: totalAmount },
+          outstandingBalance: { increment: totalAmount },
+          lastOrderDate: new Date(),
+        },
+      });
+    }
 
     return order;
   });
 
-  if (createdOrder.expectedDeliveryDate) {
-    scheduleUrgentOrderReminder({
-      orderId: createdOrder.id,
-      orderNumber: createdOrder.orderNumber,
-      expectedDeliveryDate: createdOrder.expectedDeliveryDate,
-    }).catch(() => {});
-  }
+  if (!isPayByLink) {
+    if (createdOrder.expectedDeliveryDate) {
+      scheduleUrgentOrderReminder({
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber,
+        expectedDeliveryDate: createdOrder.expectedDeliveryDate,
+      }).catch(() => {});
+    }
 
-  try {
-    await dispatchOrderCreatedNotifications(createdOrder);
-  } catch {
-    // Non-blocking: order creation succeeds even if notification provider fails
+    try {
+      await dispatchOrderCreatedNotifications(createdOrder);
+    } catch {
+      // Non-blocking: order creation succeeds even if notification provider fails
+    }
   }
 
   return createdOrder;
@@ -381,6 +439,7 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
 export async function updateOrderStatus(params: {
   id: string;
   status?:
+    | "DRAFT"
     | "PENDING"
     | "CONFIRMED"
     | "PROCESSING"

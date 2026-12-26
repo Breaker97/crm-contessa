@@ -3,10 +3,14 @@
 import * as React from "react";
 import {
   CheckCircle2,
+  Copy,
   Crown,
+  ExternalLink,
   Flame,
   Gift,
+  Link2,
   MapPin,
+  MessageSquare,
   Plus,
   Scissors,
   Search,
@@ -125,6 +129,19 @@ export function CreateOrderSheet({
   const [expectedDeliveryDate, setExpectedDeliveryDate] = React.useState("");
   const [customLabel, setCustomLabel] = React.useState("");
   const [tailoringNotes, setTailoringNotes] = React.useState("");
+  const [paymentOption, setPaymentOption] = React.useState<
+    "COD" | "PAYMENT_LINK"
+  >("COD");
+  const [generatePaymentLinkForCod, setGeneratePaymentLinkForCod] =
+    React.useState(false);
+  const [createdLinkResult, setCreatedLinkResult] = React.useState<{
+    orderId: string;
+    orderNumber: string;
+    totalAmount: number;
+    checkoutUrl: string | null;
+    paymobError: string | null;
+    isDraft: boolean;
+  } | null>(null);
 
   const [items, setItems] = React.useState<OrderLineDraft[]>([
     {
@@ -326,9 +343,14 @@ export function CreateOrderSheet({
             ? shippingAddressId
             : undefined,
         source,
+        discountType,
+        discountValue: Number(discountValue || 0),
         discountAmount: discount,
         shippingFee: shipping,
-        includeVat,
+        includeVat: true,
+        paymentOption,
+        generatePaymentLinkForCod:
+          paymentOption === "COD" ? generatePaymentLinkForCod : false,
         isUrgent,
         expectedDeliveryDate,
         customLabel,
@@ -357,6 +379,26 @@ export function CreateOrderSheet({
         return;
       }
 
+      const isDraft = data.order?.status === "DRAFT";
+      if (data.paymobCheckoutUrl || isDraft) {
+        setCreatedLinkResult({
+          orderId: data.order.id,
+          orderNumber: data.order.orderNumber,
+          totalAmount: Number(data.order.totalAmount),
+          checkoutUrl: data.paymobCheckoutUrl ?? null,
+          paymobError: data.paymobError ?? null,
+          isDraft,
+        });
+        toast({
+          tone: "success",
+          title: isDraft ? "Draft Order & Link Created" : "Order & Link Created",
+          description: `${data.order.orderNumber} (${formatAED(
+            Number(data.order.totalAmount)
+          )})`,
+        });
+        return;
+      }
+
       toast({
         tone: "success",
         title: "Order Created",
@@ -374,7 +416,13 @@ export function CreateOrderSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setCreatedLinkResult(null);
+        onOpenChange(next);
+      }}
+    >
       <SheetContent side="bottom" className="md:max-w-xl">
         <SheetHeader className="border-b border-border pb-4">
           <div className="flex items-center gap-2">
@@ -382,14 +430,109 @@ export function CreateOrderSheet({
               <ShoppingBag className="size-4" />
             </span>
             <div>
-              <SheetTitle>Create New Order</SheetTitle>
+              <SheetTitle>
+                {createdLinkResult
+                  ? createdLinkResult.isDraft
+                    ? "Draft Order · Awaiting Payment"
+                    : "Order & Payment Link Ready"
+                  : "Create New Order"}
+              </SheetTitle>
               <SheetDescription>
-                Enter mobile or email first to auto-load existing customer details.
+                {createdLinkResult
+                  ? `${createdLinkResult.orderNumber} · ${formatAED(createdLinkResult.totalAmount)}`
+                  : "Enter mobile or email first to auto-load existing customer details."}
               </SheetDescription>
             </div>
           </div>
         </SheetHeader>
 
+        {createdLinkResult ? (
+          <div className="flex flex-1 flex-col justify-between p-5 space-y-5">
+            <div className="space-y-4">
+              {createdLinkResult.isDraft && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900">
+                  Saved as a <strong>Draft Order</strong>. It will stay hidden
+                  from your main Orders list and automatically confirm as soon as
+                  the Paymob payment is completed.
+                </div>
+              )}
+
+              {createdLinkResult.checkoutUrl ? (
+                <div className="rounded-xl border border-brand-gold/40 bg-accent/35 p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <Link2 className="size-4 text-brand-gold-deep" />
+                    <span>Paymob Payment Link</span>
+                  </div>
+                  <p className="break-all rounded-lg border border-border bg-card p-2.5 font-mono text-xs text-muted-foreground">
+                    {createdLinkResult.checkoutUrl}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(
+                          createdLinkResult.checkoutUrl!
+                        );
+                        toast({
+                          tone: "success",
+                          title: "Copied",
+                          description: "Payment link copied to clipboard.",
+                        });
+                      }}
+                    >
+                      <Copy className="size-3.5" />
+                      <span>Copy Link</span>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                      <a
+                        href={createdLinkResult.checkoutUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink className="size-3.5" />
+                        <span>Open Checkout</span>
+                      </a>
+                    </Button>
+                    <Button asChild size="sm" variant="default">
+                      <a
+                        href={`https://wa.me/${lookupPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
+                          `Hello ${fullName.split(" ")[0] || "there"}, please complete your payment of ${formatAED(createdLinkResult.totalAmount)} for Contessa Collection order ${createdLinkResult.orderNumber}:\n${createdLinkResult.checkoutUrl}`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <MessageSquare className="size-3.5" />
+                        <span>Send via WhatsApp</span>
+                      </a>
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800">
+                  {createdLinkResult.paymobError ??
+                    "Paymob link could not be generated. Check your Paymob credentials in .env."}
+                </div>
+              )}
+            </div>
+
+            <SheetFooter>
+              <Button
+                type="button"
+                onClick={() => {
+                  const id = createdLinkResult.orderId;
+                  const isDraft = createdLinkResult.isDraft;
+                  setCreatedLinkResult(null);
+                  onOpenChange(false);
+                  onSuccess(isDraft ? undefined : id);
+                }}
+              >
+                Done
+              </Button>
+            </SheetFooter>
+          </div>
+        ) : (
         <form
           onSubmit={handleSubmit}
           className="flex flex-1 flex-col overflow-hidden"
@@ -989,6 +1132,44 @@ export function CreateOrderSheet({
               />
             </div>
 
+            {/* Payment Method: COD vs Pay by Link (Paymob) */}
+            <div className="rounded-xl border border-border bg-background/60 p-3.5 space-y-2.5">
+              <Label htmlFor="ord-pay-opt">Payment Option</Label>
+              <Select
+                id="ord-pay-opt"
+                value={paymentOption}
+                onChange={(e) =>
+                  setPaymentOption(e.target.value as "COD" | "PAYMENT_LINK")
+                }
+              >
+                <option value="COD">Cash on Delivery (COD)</option>
+                <option value="PAYMENT_LINK">
+                  Pay by Link (Paymob — Draft until Paid)
+                </option>
+              </Select>
+
+              {paymentOption === "COD" ? (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={generatePaymentLinkForCod}
+                    onChange={(e) =>
+                      setGeneratePaymentLinkForCod(e.target.checked)
+                    }
+                    className="size-4 accent-primary"
+                  />
+                  <span>
+                    Also generate a Paymob Payment Link for this COD order
+                  </span>
+                </label>
+              ) : (
+                <p className="text-[11px] text-amber-800">
+                  Saved as a Draft Order (hidden from main Orders list) until
+                  Paymob confirms payment.
+                </p>
+              )}
+            </div>
+
             {/* Live Totals Summary */}
             <div className="rounded-xl border border-border bg-secondary/40 p-4 space-y-1.5 text-sm">
               <div className="flex justify-between text-muted-foreground">
@@ -1027,10 +1208,15 @@ export function CreateOrderSheet({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Creating..." : `Create Order · ${formatAED(total)}`}
+              {saving
+                ? "Creating..."
+                : paymentOption === "PAYMENT_LINK"
+                  ? `Create Draft & Paymob Link · ${formatAED(total)}`
+                  : `Create Order · ${formatAED(total)}`}
             </Button>
           </SheetFooter>
         </form>
+        )}
       </SheetContent>
     </Sheet>
   );

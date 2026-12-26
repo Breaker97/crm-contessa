@@ -1,5 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
+import { getEnv } from "@/lib/env";
+import { createPaymobIntention } from "@/lib/integrations/paymob";
 import { orderCreateSchema } from "@/lib/validation/order";
 import { createOrder, listOrders } from "@/lib/services/order.service";
 import { recordAuditLog } from "@/lib/services/audit.service";
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -47,6 +49,47 @@ export async function POST(request: Request) {
 
     const created = await createOrder(parsed.data);
 
+    let paymobCheckoutUrl: string | null = null;
+    let paymobError: string | null = null;
+
+    const shouldCreatePaymobLink =
+      parsed.data.paymentOption === "PAYMENT_LINK" ||
+      (parsed.data.paymentOption === "COD" &&
+        parsed.data.generatePaymentLinkForCod);
+
+    if (shouldCreatePaymobLink) {
+      const env = getEnv();
+      const origin = (
+        env.APP_URL && !env.APP_URL.includes("localhost")
+          ? env.APP_URL
+          : request.nextUrl.origin
+      ).replace(/\/+$/, "");
+
+      const paymobRes = await createPaymobIntention({
+        orderNumber: created.orderNumber,
+        amountAed: Number(created.totalAmount),
+        customer: {
+          fullName: created.customer.fullName,
+          phone: created.customer.phone,
+          email: created.customer.email,
+          city: created.customer.city,
+        },
+        items: created.items.map((it) => ({
+          name: it.titleSnapshot,
+          amountAed: Number(it.unitPrice),
+          quantity: it.quantity,
+        })),
+        notificationUrl: `${origin}/api/webhooks/paymob`,
+        redirectionUrl: `${origin}/orders/${created.id}`,
+      });
+
+      if (paymobRes.ok && paymobRes.checkoutUrl) {
+        paymobCheckoutUrl = paymobRes.checkoutUrl;
+      } else {
+        paymobError = paymobRes.error ?? "Unable to generate Paymob link.";
+      }
+    }
+
     await recordAuditLog({
       adminId: session.sub !== "env-admin" ? session.sub : null,
       action: "order.created",
@@ -55,10 +98,21 @@ export async function POST(request: Request) {
       metadata: {
         orderNumber: created.orderNumber,
         totalAmount: Number(created.totalAmount),
+        status: created.status,
+        paymentOption: parsed.data.paymentOption,
+        paymobLinkCreated: Boolean(paymobCheckoutUrl),
       },
     });
 
-    return NextResponse.json({ ok: true, order: created }, { status: 201 });
+    return NextResponse.json(
+      {
+        ok: true,
+        order: created,
+        paymobCheckoutUrl,
+        paymobError,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unable to create order.";

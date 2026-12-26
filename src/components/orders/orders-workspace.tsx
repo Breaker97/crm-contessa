@@ -239,6 +239,7 @@ export function OrdersWorkspace({
               }}
             >
               <option value="all">All Statuses</option>
+              <option value="DRAFT">Drafts (Unpaid Links)</option>
               <option value="PENDING">Pending</option>
               <option value="CONFIRMED">Confirmed</option>
               <option value="PROCESSING">Processing</option>
@@ -280,6 +281,7 @@ export function OrdersWorkspace({
             wrapperClassName="w-40"
           >
             <option value="all">All Statuses</option>
+            <option value="DRAFT">Drafts (Unpaid Links)</option>
             <option value="PENDING">Pending</option>
             <option value="CONFIRMED">Confirmed</option>
             <option value="PROCESSING">Processing</option>
