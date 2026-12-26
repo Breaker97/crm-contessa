@@ -37,8 +37,13 @@ const envSchema = z.object({
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(""),
   WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
-  PAYMENT_GATEWAY_NAME: z.string().optional().default("Network / Telr"),
+  PAYMENT_GATEWAY_NAME: z.string().optional().default("Paymob UAE"),
   PAYMENT_SECRET_KEY: z.string().optional().default(""),
+  PAYMOB_BASE_URL: z.string().default("https://uae.paymob.com"),
+  PAYMOB_SECRET_KEY: z.string().optional().default(""),
+  PAYMOB_PUBLIC_KEY: z.string().optional().default(""),
+  PAYMOB_INTEGRATION_IDS: z.string().optional().default(""),
+  PAYMOB_HMAC_SECRET: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

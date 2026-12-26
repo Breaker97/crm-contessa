@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Copy,
   CreditCard,
+  ExternalLink,
   FileText,
+  Link2,
   MapPin,
   MessageSquare,
   Printer,
@@ -128,6 +131,11 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
   const [shipOpen, setShipOpen] = React.useState(false);
+  const [generatingPaymob, setGeneratingPaymob] = React.useState(false);
+  const [paymobInfo, setPaymobInfo] = React.useState<{
+    url: string;
+    amountAed: number;
+  } | null>(null);
 
   const activeInvoice = order.invoices[0] ?? null;
   const countdown = getDeliveryCountdown(
@@ -226,6 +234,38 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     }
   }
 
+  async function handleGeneratePaymobLink() {
+    setGeneratingPaymob(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/paymob`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Paymob Error",
+          description: data.error ?? "Unable to generate Paymob link.",
+        });
+        return;
+      }
+      setPaymobInfo({ url: data.checkoutUrl, amountAed: data.amountAed });
+      toast({
+        tone: "success",
+        title: "Paymob Link Ready",
+        description: `Payment link created for ${formatAED(data.amountAed)}.`,
+      });
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to connect to Paymob.",
+      });
+    } finally {
+      setGeneratingPaymob(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -305,6 +345,19 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
             <CreditCard className="size-4" />
             <span>Record Payment</span>
           </Button>
+          {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={generatingPaymob}
+              onClick={handleGeneratePaymobLink}
+            >
+              <Link2 className="size-4 text-brand-gold-deep" />
+              <span>
+                {generatingPaymob ? "Creating Link..." : "Paymob Link"}
+              </span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -329,6 +382,60 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
           </Button>
         </div>
       </div>
+
+      {/* Paymob Checkout Link Banner */}
+      {paymobInfo && (
+        <Card className="border-brand-gold/50 bg-accent/35">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-semibold text-foreground">
+                Paymob Checkout Link Ready ({formatAED(paymobInfo.amountAed)})
+              </p>
+              <p className="truncate font-mono text-xs text-muted-foreground">
+                {paymobInfo.url}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(paymobInfo.url);
+                  toast({
+                    tone: "success",
+                    title: "Copied",
+                    description: "Paymob link copied to clipboard.",
+                  });
+                }}
+              >
+                <Copy className="size-3.5" />
+                <span>Copy Link</span>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <a href={paymobInfo.url} target="_blank" rel="noreferrer">
+                  <ExternalLink className="size-3.5" />
+                  <span>Open</span>
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="default">
+                <a
+                  href={`https://wa.me/${(
+                    order.customer.whatsapp || order.customer.phone
+                  ).replace(/\D/g, "")}?text=${encodeURIComponent(
+                    `Hello ${order.customer.fullName.split(" ")[0]}, please complete payment of ${formatAED(paymobInfo.amountAed)} for your Contessa Collection order ${order.orderNumber} using this secure link:\n${paymobInfo.url}`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageSquare className="size-3.5" />
+                  <span>Send WhatsApp</span>
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Priority, Delivery Date & Custom Label */}
       <Card>
