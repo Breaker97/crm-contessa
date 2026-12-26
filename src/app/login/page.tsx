@@ -85,44 +85,78 @@ export default function LoginPage() {
   const [challengeQuestion, setChallengeQuestion] = React.useState("");
   const [challengeToken, setChallengeToken] = React.useState("");
   const [challengeAnswer, setChallengeAnswer] = React.useState("");
+  const [challengeLoading, setChallengeLoading] = React.useState(true);
+  const [challengeError, setChallengeError] = React.useState(false);
+  const challengeRequestIdRef = React.useRef(0);
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
 
   const loadChallenge = React.useCallback(async () => {
+    const reqId = ++challengeRequestIdRef.current;
+    setChallengeLoading(true);
+    setChallengeError(false);
+    setChallengeToken("");
+    setChallengeQuestion("");
+    setChallengeAnswer("");
     try {
       const res = await fetch("/api/auth/challenge", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          question: string;
-          challengeToken: string;
-        };
-        setChallengeQuestion(data.question);
-        setChallengeToken(data.challengeToken);
-        setChallengeAnswer("");
+      if (reqId !== challengeRequestIdRef.current) return;
+      if (!res.ok) {
+        setChallengeError(true);
+        return;
       }
+      const data = (await res.json()) as {
+        question: string;
+        challengeToken: string;
+      };
+      if (reqId !== challengeRequestIdRef.current) return;
+      setChallengeQuestion(data.question);
+      setChallengeToken(data.challengeToken);
+      setChallengeAnswer("");
     } catch {
-      // ignore transient network error
+      if (reqId === challengeRequestIdRef.current) {
+        setChallengeError(true);
+      }
+    } finally {
+      if (reqId === challengeRequestIdRef.current) {
+        setChallengeLoading(false);
+      }
     }
   }, []);
 
   React.useEffect(() => {
-    let active = true;
+    const reqId = ++challengeRequestIdRef.current;
     fetch("/api/auth/challenge", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { question: string; challengeToken: string } | null) => {
-        if (active && data) {
+        if (reqId !== challengeRequestIdRef.current) return;
+        if (data) {
           setChallengeQuestion(data.question);
           setChallengeToken(data.challengeToken);
+          setChallengeAnswer("");
+          setChallengeError(false);
+        } else {
+          setChallengeError(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (reqId === challengeRequestIdRef.current) {
+          setChallengeError(true);
+        }
+      })
+      .finally(() => {
+        if (reqId === challengeRequestIdRef.current) {
+          setChallengeLoading(false);
+        }
+      });
     return () => {
-      active = false;
+      challengeRequestIdRef.current += 1;
     };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!challengeToken || challengeLoading) return;
     setError(null);
     setLoading(true);
 
@@ -141,14 +175,14 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Sign in failed.");
-        loadChallenge();
+        await loadChallenge();
         return;
       }
 
       window.location.assign("/");
     } catch {
       setError("Network error. Please try again.");
-      loadChallenge();
+      await loadChallenge();
     } finally {
       setLoading(false);
     }
@@ -179,9 +213,8 @@ export default function LoginPage() {
             <div
               key={tile.label}
               style={{ animationDelay: tile.delay }}
-              className={`absolute flex items-center gap-2 rounded-2xl border border-border/70 bg-card/75 px-3 py-2 shadow-sm backdrop-blur-sm ${
-                tile.reverse ? "animate-float-reverse" : "animate-float-slow"
-              } ${tile.position}`}
+              className={`absolute flex items-center gap-2 rounded-2xl border border-border/70 bg-card/75 px-3 py-2 shadow-sm backdrop-blur-sm ${tile.reverse ? "animate-float-reverse" : "animate-float-slow"
+                } ${tile.position}`}
             >
               <span className="flex size-7 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
                 <Icon className="size-3.5" />
@@ -261,32 +294,52 @@ export default function LoginPage() {
                     htmlFor="security-answer"
                     className="text-xs font-semibold text-foreground"
                   >
-                    {challengeQuestion || "Loading security check..."}
+                    {challengeLoading
+                      ? "Loading security check..."
+                      : challengeError
+                        ? "Unable to load security check."
+                        : challengeQuestion}
                   </Label>
                   <button
                     type="button"
                     onClick={loadChallenge}
+                    disabled={challengeLoading}
                     title="New security question"
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground transition-colors cursor-pointer"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className="size-3.5" />
+                    <RefreshCw
+                      className={`size-3.5 ${challengeLoading ? "animate-spin" : ""}`}
+                    />
                   </button>
                 </div>
-                <Input
-                  id="security-answer"
-                  type="text"
-                  autoComplete="off"
-                  required
-                  value={challengeAnswer}
-                  onChange={(e) => setChallengeAnswer(e.target.value)}
-                />
+                {challengeError && !challengeLoading ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={loadChallenge}
+                    className="w-full"
+                  >
+                    Retry Security Check
+                  </Button>
+                ) : (
+                  <Input
+                    id="security-answer"
+                    type="text"
+                    autoComplete="off"
+                    required
+                    disabled={challengeLoading || !challengeToken}
+                    value={challengeAnswer}
+                    onChange={(e) => setChallengeAnswer(e.target.value)}
+                  />
+                )}
               </div>
 
               <Button
                 type="submit"
                 className="w-full"
                 size="lg"
-                disabled={loading}
+                disabled={loading || challengeLoading || !challengeToken}
               >
                 {loading ? "Signing in..." : "Sign In to CRM"}
               </Button>
