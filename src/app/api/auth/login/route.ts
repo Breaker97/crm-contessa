@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateAdmin } from "@/lib/auth/admin";
+import { verifySecurityChallenge } from "@/lib/auth/challenge";
 import { setAdminSessionCookie } from "@/lib/auth/session";
 import {
   checkLoginRateLimit,
@@ -11,6 +12,8 @@ import {
 const loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address."),
   password: z.string().min(1, "Password is required."),
+  challengeToken: z.string().min(1, "Security challenge is required."),
+  challengeAnswer: z.string().trim().min(1, "Please answer the security check."),
 });
 
 export async function POST(request: Request) {
@@ -44,6 +47,18 @@ export async function POST(request: Request) {
           status: 429,
           headers: { "Retry-After": String(limit.retryAfterSeconds) },
         }
+      );
+    }
+
+    const challengeCheck = verifySecurityChallenge(
+      parsed.data.challengeToken,
+      parsed.data.challengeAnswer
+    );
+    if (!challengeCheck.ok) {
+      await recordFailedLogin(rateKey);
+      return NextResponse.json(
+        { error: challengeCheck.error ?? "Security check failed." },
+        { status: 400 }
       );
     }
 

@@ -5,6 +5,7 @@ import {
   CreditCard,
   Lock,
   PackageCheck,
+  RefreshCw,
   Scissors,
   ShieldCheck,
   Shirt,
@@ -81,8 +82,44 @@ const FLOATING_TILES = [
 export default function LoginPage() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [challengeQuestion, setChallengeQuestion] = React.useState("");
+  const [challengeToken, setChallengeToken] = React.useState("");
+  const [challengeAnswer, setChallengeAnswer] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
+
+  const loadChallenge = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/challenge", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          question: string;
+          challengeToken: string;
+        };
+        setChallengeQuestion(data.question);
+        setChallengeToken(data.challengeToken);
+        setChallengeAnswer("");
+      }
+    } catch {
+      // ignore transient network error
+    }
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    fetch("/api/auth/challenge", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { question: string; challengeToken: string } | null) => {
+        if (active && data) {
+          setChallengeQuestion(data.question);
+          setChallengeToken(data.challengeToken);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -93,18 +130,25 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          challengeToken,
+          challengeAnswer,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Sign in failed.");
+        loadChallenge();
         return;
       }
 
       window.location.assign("/");
     } catch {
       setError("Network error. Please try again.");
+      loadChallenge();
     } finally {
       setLoading(false);
     }
@@ -196,7 +240,6 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@contessacollection.com"
                 />
               </div>
 
@@ -209,7 +252,33 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter administrator password"
+                />
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-border bg-secondary/40 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label
+                    htmlFor="security-answer"
+                    className="text-xs font-semibold text-foreground"
+                  >
+                    {challengeQuestion || "Loading security check..."}
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={loadChallenge}
+                    title="New security question"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="size-3.5" />
+                  </button>
+                </div>
+                <Input
+                  id="security-answer"
+                  type="text"
+                  autoComplete="off"
+                  required
+                  value={challengeAnswer}
+                  onChange={(e) => setChallengeAnswer(e.target.value)}
                 />
               </div>
 
