@@ -1,0 +1,553 @@
+import { db } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
+import type { orderCreateSchema } from "@/lib/validation/order";
+import type { z } from "zod";
+import { normalizePhone } from "@/lib/services/customer.service";
+import { scheduleUrgentOrderReminder } from "@/lib/services/urgent-reminder.service";
+import { dispatchOrderCreatedNotifications } from "@/lib/services/communications.service";
+
+async function generateOrderNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `CC-${year}-`;
+  const count = await db.order.count({
+    where: { orderNumber: { startsWith: prefix } },
+  });
+  return `${prefix}${String(count + 1).padStart(4, "0")}`;
+}
+
+async function generateInvoiceNumber(): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `CC-INV-${year}-`;
+  const count = await db.invoice.count({
+    where: { invoiceNumber: { startsWith: prefix } },
+  });
+  return `${prefix}${String(count + 1).padStart(4, "0")}`;
+}
+
+export async function listOrders(params: {
+  search?: string;
+  status?: string;
+  source?: string;
+  page?: number;
+  pageSize?: number;
+}) {
+  const page = Math.max(1, params.page ?? 1);
+  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? 20));
+  const q = params.search?.trim() ?? "";
+
+  const where: Prisma.OrderWhereInput = {
+    AND: [
+      params.status && params.status !== "all"
+        ? { status: params.status as Prisma.EnumOrderStatusFilter }
+        : {},
+      params.source && params.source !== "all"
+        ? { source: params.source as Prisma.EnumOrderSourceFilter }
+        : {},
+      q
+        ? {
+            OR: [
+              { orderNumber: { contains: q, mode: "insensitive" } },
+              {
+                customer: {
+                  fullName: { contains: q, mode: "insensitive" },
+                },
+              },
+              {
+                customer: {
+                  phone: { contains: q, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {},
+    ],
+  };
+
+  const [total, items] = await Promise.all([
+    db.order.count({ where }),
+    db.order.findMany({
+      where,
+      orderBy: { orderedAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        customer: { select: { id: true, fullName: true, phone: true } },
+        shippingAddress: { select: { emirate: true, country: true } },
+        items: { select: { id: true, titleSnapshot: true, quantity: true } },
+      },
+    }),
+  ]);
+
+  return {
+    items: items.map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      customerId: o.customer.id,
+      customerName: o.customer.fullName,
+      customerPhone: o.customer.phone,
+      emirate: o.shippingAddress?.emirate ?? "UAE",
+      status: o.status,
+      paymentStatus: o.paymentStatus,
+      source: o.source,
+      totalAmount: Number(o.totalAmount),
+      currency: o.currency,
+      isUrgent: o.isUrgent,
+      expectedDeliveryDate: o.expectedDeliveryDate?.toISOString() ?? null,
+      customLabel: o.customLabel,
+      itemsCount: o.items.reduce((sum, i) => sum + i.quantity, 0),
+      itemsPreview: o.items
+        .map((i) => `${i.titleSnapshot} ×${i.quantity}`)
+        .join(", "),
+      orderedAt: o.orderedAt.toISOString(),
+    })),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+export async function getOrderById(id: string) {
+  const order = await db.order.findUnique({
+    where: { id },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          customerCode: true,
+          fullName: true,
+          phone: true,
+          whatsapp: true,
+          email: true,
+        },
+      },
+      shippingAddress: true,
+      items: { orderBy: { createdAt: "asc" } },
+      payments: { orderBy: { createdAt: "desc" } },
+      deliveries: { orderBy: { createdAt: "desc" } },
+      invoices: { orderBy: { issuedAt: "desc" } },
+      cancellations: { orderBy: { cancelledAt: "desc" } },
+    },
+  });
+
+  if (!order) return null;
+
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    source: order.source,
+    currency: order.currency,
+    subtotal: Number(order.subtotal),
+    discountAmount: Number(order.discountAmount),
+    vatAmount: Number(order.vatAmount),
+    shippingFee: Number(order.shippingFee),
+    totalAmount: Number(order.totalAmount),
+    tailoringNotes: order.tailoringNotes,
+    internalNotes: order.internalNotes,
+    isUrgent: order.isUrgent,
+    expectedDeliveryDate: order.expectedDeliveryDate?.toISOString() ?? null,
+    customLabel: order.customLabel,
+    orderedAt: order.orderedAt.toISOString(),
+    createdAt: order.createdAt.toISOString(),
+    updatedAt: order.updatedAt.toISOString(),
+    customer: order.customer,
+    shippingAddress: order.shippingAddress,
+    items: order.items.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      variantId: item.variantId,
+      titleSnapshot: item.titleSnapshot,
+      skuSnapshot: item.skuSnapshot,
+      sizeSnapshot: item.sizeSnapshot,
+      colorSnapshot: item.colorSnapshot,
+      customMeasure: item.customMeasure as Record<string, string> | null,
+      quantity: item.quantity,
+      unitPrice: Number(item.unitPrice),
+      totalPrice: Number(item.totalPrice),
+    })),
+    payments: order.payments.map((p) => ({
+      id: p.id,
+      method: p.method,
+      status: p.status,
+      amount: Number(p.amount),
+      paidAt: p.paidAt?.toISOString() ?? null,
+    })),
+    deliveries: order.deliveries.map((d) => ({
+      id: d.id,
+      courierName: d.courierName,
+      trackingNumber: d.trackingNumber,
+      status: d.status,
+    })),
+    invoices: order.invoices.map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoiceNumber,
+      subtotal: Number(inv.subtotal),
+      vatAmount: Number(inv.vatAmount),
+      totalAmount: Number(inv.totalAmount),
+      currency: inv.currency,
+      issuedAt: inv.issuedAt.toISOString(),
+    })),
+    cancellations: order.cancellations.map((c) => ({
+      id: c.id,
+      reason: c.reason,
+      cancelledAt: c.cancelledAt.toISOString(),
+    })),
+  };
+}
+
+export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
+  const orderNumber = await generateOrderNumber();
+
+  const subtotal = input.items.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0
+  );
+  const taxable = Math.max(0, subtotal - input.discountAmount);
+  const vatAmount = input.includeVat
+    ? Number((taxable * 0.05).toFixed(2))
+    : 0;
+  const totalAmount = Number(
+    (taxable + vatAmount + input.shippingFee).toFixed(2)
+  );
+
+  const expectedDate = input.expectedDeliveryDate?.trim()
+    ? new Date(`${input.expectedDeliveryDate.trim()}T09:00:00+04:00`)
+    : null;
+
+  const createdOrder = await db.$transaction(async (tx) => {
+    let customerId = input.customerId?.trim() || "";
+    let shippingAddressId = input.shippingAddressId?.trim() || null;
+
+    if (customerId && input.customerEdits) {
+      await tx.customer.update({
+        where: { id: customerId },
+        data: {
+          ...(input.customerEdits.fullName
+            ? { fullName: input.customerEdits.fullName.trim() }
+            : {}),
+          ...(input.customerEdits.phone
+            ? { phone: normalizePhone(input.customerEdits.phone) }
+            : {}),
+          ...(input.customerEdits.secondaryPhone !== undefined
+            ? {
+                secondaryPhone: input.customerEdits.secondaryPhone?.trim()
+                  ? normalizePhone(input.customerEdits.secondaryPhone)
+                  : null,
+              }
+            : {}),
+          ...(input.customerEdits.email !== undefined
+            ? {
+                email: input.customerEdits.email?.trim().toLowerCase() || null,
+              }
+            : {}),
+        },
+      });
+    }
+
+    if (customerId && input.newAddress) {
+      const createdAddr = await tx.customerAddress.create({
+        data: {
+          customerId,
+          label: input.newAddress.label || "Delivery",
+          country: "UAE",
+          emirate: input.newAddress.emirate,
+          city: input.newAddress.emirate,
+          street: input.newAddress.street,
+          instructions: input.newAddress.instructions || null,
+          isDefault: false,
+        },
+      });
+      shippingAddressId = createdAddr.id;
+    }
+
+    if (!customerId && input.quickCustomer) {
+      const normalizedPhone = normalizePhone(input.quickCustomer.phone);
+      const normalizedSecondary = input.quickCustomer.secondaryPhone?.trim()
+        ? normalizePhone(input.quickCustomer.secondaryPhone)
+        : null;
+      const normalizedEmail =
+        input.quickCustomer.email?.trim().toLowerCase() || null;
+
+      const existingCustomer = await tx.customer.findUnique({
+        where: { phone: normalizedPhone },
+      });
+
+      if (existingCustomer) {
+        customerId = existingCustomer.id;
+      } else {
+        const count = await tx.customer.count();
+        const createdCustomer = await tx.customer.create({
+          data: {
+            customerCode: `CUST-${String(count + 1).padStart(4, "0")}`,
+            fullName: input.quickCustomer.fullName,
+            phone: normalizedPhone,
+            secondaryPhone: normalizedSecondary,
+            email: normalizedEmail,
+            whatsapp: normalizedPhone,
+            country: "UAE",
+            city: input.quickCustomer.emirate,
+            addresses: {
+              create: {
+                label: "Primary",
+                country: "UAE",
+                emirate: input.quickCustomer.emirate,
+                city: input.quickCustomer.emirate,
+                street: input.quickCustomer.street || input.quickCustomer.emirate,
+                instructions: input.quickCustomer.instructions || null,
+                isDefault: true,
+              },
+            },
+          },
+          include: { addresses: true },
+        });
+        customerId = createdCustomer.id;
+        shippingAddressId = createdCustomer.addresses[0]?.id ?? null;
+      }
+    }
+
+    if (!customerId) {
+      throw new Error("Customer is required to create an order.");
+    }
+
+    const order = await tx.order.create({
+      data: {
+        orderNumber,
+        customerId,
+        shippingAddressId,
+        status: "PENDING",
+        paymentStatus: "PENDING",
+        source: input.source,
+        currency: "AED",
+        subtotal,
+        discountAmount: input.discountAmount,
+        vatAmount,
+        shippingFee: input.shippingFee,
+        totalAmount,
+        tailoringNotes: input.tailoringNotes || null,
+        internalNotes: input.internalNotes || null,
+        isUrgent: input.isUrgent ?? false,
+        expectedDeliveryDate: expectedDate,
+        customLabel: input.customLabel?.trim() || null,
+        items: {
+          create: input.items.map((item) => ({
+            productId: item.productId || null,
+            variantId: item.variantId || null,
+            titleSnapshot: item.titleSnapshot,
+            skuSnapshot: item.skuSnapshot || null,
+            sizeSnapshot: item.sizeSnapshot || null,
+            colorSnapshot: item.colorSnapshot || null,
+            customMeasure: item.customMeasure ?? undefined,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            totalPrice: Number((item.unitPrice * item.quantity).toFixed(2)),
+          })),
+        },
+      },
+      include: { items: true, customer: true },
+    });
+
+    await tx.customer.update({
+      where: { id: customerId },
+      data: {
+        totalOrders: { increment: 1 },
+        totalSpent: { increment: totalAmount },
+        outstandingBalance: { increment: totalAmount },
+        lastOrderDate: new Date(),
+      },
+    });
+
+    return order;
+  });
+
+  if (createdOrder.expectedDeliveryDate) {
+    scheduleUrgentOrderReminder({
+      orderId: createdOrder.id,
+      orderNumber: createdOrder.orderNumber,
+      expectedDeliveryDate: createdOrder.expectedDeliveryDate,
+    }).catch(() => {});
+  }
+
+  try {
+    await dispatchOrderCreatedNotifications(createdOrder);
+  } catch {
+    // Non-blocking: order creation succeeds even if notification provider fails
+  }
+
+  return createdOrder;
+}
+
+export async function updateOrderStatus(params: {
+  id: string;
+  status?:
+    | "PENDING"
+    | "CONFIRMED"
+    | "PROCESSING"
+    | "TAILORING"
+    | "READY_TO_SHIP"
+    | "SHIPPED"
+    | "DELIVERED"
+    | "CANCELLED";
+  isUrgent?: boolean;
+  expectedDeliveryDate?: string | null;
+  customLabel?: string | null;
+  cancellationReason?: string;
+  tailoringNotes?: string;
+  internalNotes?: string;
+}) {
+  const updatedOrder = await db.$transaction(async (tx) => {
+    const existing = await tx.order.findUnique({ where: { id: params.id } });
+    if (!existing) {
+      throw new Error("NOT_FOUND");
+    }
+
+    const nextExpectedDate =
+      params.expectedDeliveryDate !== undefined
+        ? params.expectedDeliveryDate
+          ? new Date(`${params.expectedDeliveryDate}T09:00:00+04:00`)
+          : null
+        : existing.expectedDeliveryDate;
+
+    const updated = await tx.order.update({
+      where: { id: params.id },
+      data: {
+        status: params.status ?? existing.status,
+        isUrgent:
+          params.isUrgent !== undefined ? params.isUrgent : existing.isUrgent,
+        expectedDeliveryDate: nextExpectedDate,
+        customLabel:
+          params.customLabel !== undefined
+            ? params.customLabel?.trim() || null
+            : existing.customLabel,
+        urgentReminderSentAt:
+          params.expectedDeliveryDate !== undefined
+            ? null
+            : existing.urgentReminderSentAt,
+        tailoringNotes:
+          params.tailoringNotes !== undefined
+            ? params.tailoringNotes
+            : existing.tailoringNotes,
+        internalNotes:
+          params.internalNotes !== undefined
+            ? params.internalNotes
+            : existing.internalNotes,
+      },
+    });
+
+    if (params.status === "CANCELLED" && existing.status !== "CANCELLED") {
+      await tx.cancellation.create({
+        data: {
+          orderId: params.id,
+          reason: params.cancellationReason?.trim() || "Cancelled by admin",
+        },
+      });
+    }
+
+    return updated;
+  });
+
+  if (updatedOrder.expectedDeliveryDate) {
+    scheduleUrgentOrderReminder({
+      orderId: updatedOrder.id,
+      orderNumber: updatedOrder.orderNumber,
+      expectedDeliveryDate: updatedOrder.expectedDeliveryDate,
+    }).catch(() => {});
+  }
+
+  return updatedOrder;
+}
+
+export async function generateInvoiceForOrder(orderId: string) {
+  const existing = await db.invoice.findFirst({
+    where: { orderId },
+    orderBy: { issuedAt: "desc" },
+  });
+  if (existing) return existing;
+
+  const order = await db.order.findUnique({ where: { id: orderId } });
+  if (!order) {
+    throw new Error("NOT_FOUND");
+  }
+
+  const invoiceNumber = await generateInvoiceNumber();
+
+  return db.invoice.create({
+    data: {
+      invoiceNumber,
+      orderId: order.id,
+      subtotal: order.subtotal,
+      vatAmount: order.vatAmount,
+      totalAmount: order.totalAmount,
+      currency: order.currency,
+    },
+  });
+}
+
+export async function getOrderCreationOptions() {
+  const [customers, products] = await Promise.all([
+    db.customer.findMany({
+      orderBy: { fullName: "asc" },
+      take: 200,
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        addresses: {
+          select: {
+            id: true,
+            label: true,
+            emirate: true,
+            street: true,
+            isDefault: true,
+          },
+        },
+      },
+    }),
+    db.product.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: [{ createdAt: "desc" }, { title: "asc" }],
+      take: 1000,
+      select: {
+        id: true,
+        title: true,
+        sku: true,
+        basePrice: true,
+        images: {
+          orderBy: { position: "asc" },
+          take: 1,
+          select: { url: true },
+        },
+        variants: {
+          select: {
+            id: true,
+            title: true,
+            sku: true,
+            size: true,
+            color: true,
+            price: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    customers,
+    products: products.map((p) => ({
+      id: p.id,
+      title: p.title,
+      sku: p.sku,
+      basePrice: Number(p.basePrice),
+      imageUrl: p.images[0]?.url ?? null,
+      variants: p.variants.map((v) => ({
+        id: v.id,
+        title: v.title,
+        sku: v.sku,
+        size: v.size,
+        color: v.color,
+        price: Number(v.price),
+      })),
+    })),
+  };
+}

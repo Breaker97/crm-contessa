@@ -1,0 +1,56 @@
+services:
+  # Optional local Postgres (only started with: docker compose --profile local-db up)
+  # By default, Contessa CRM connects to Supabase via DATABASE_URL in .env
+  postgres:
+    image: postgres:16-alpine
+    container_name: contessa-postgres
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-contessa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-contessa_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-contessa_crm}
+    ports:
+      - "5432:5432"
+    volumes:
+      - contessa_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-contessa} -d ${POSTGRES_DB:-contessa_crm}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: contessa-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - contessa_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  crm-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: contessa-crm-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  contessa_pgdata:
+  contessa_redisdata:

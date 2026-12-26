@@ -1,0 +1,1157 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CalendarCheck,
+  Download,
+  Edit3,
+  ExternalLink,
+  Eye,
+  FileText,
+  FileSpreadsheet,
+  History,
+  MinusCircle,
+  Plus,
+  PlusCircle,
+  Printer,
+  RefreshCw,
+  Shield,
+  Trash2,
+  Wallet,
+} from "lucide-react";
+import {
+  formatAED,
+  formatDubaiDate,
+  formatDubaiMonthYear,
+  formatEmiratesId,
+  getDaysUntilDate,
+  getSalaryRollbackStatus,
+} from "@/lib/utils";
+import {
+  downloadBalanceSheetExcel,
+  downloadBalanceSheetPdf,
+} from "@/lib/export-balance-sheet";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/crm/confirm-dialog";
+import { StatusBadge } from "@/components/crm/status-badge";
+import { EmployeeFormSheet } from "@/components/employees/employee-form-sheet";
+import { EmployeeDocumentSheet } from "@/components/employees/employee-document-sheet";
+import { SalaryTransactionSheet } from "@/components/employees/salary-transaction-sheet";
+
+export interface EmployeeSalaryTxItem {
+  id: string;
+  employeeId: string;
+  transactionType: string;
+  reason: string;
+  amount: number;
+  transactionDate: string;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeBalanceSummary {
+  baseSalary: number;
+  previousBalance: number;
+  totalDeductions: number;
+  totalAdditions: number;
+  totalPayments: number;
+  netBalance: number;
+}
+
+export interface EmployeeDocItem {
+  id: string;
+  documentType: string;
+  title: string;
+  documentNumber: string | null;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  expiryStatus: "valid" | "expiring" | "expired" | "none";
+  isCurrent: boolean;
+  notes: string | null;
+  previewUrl: string | null;
+  downloadUrl: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeProfileData {
+  id: string;
+  employeeCode: string | null;
+  photoUrl: string | null;
+  fullName: string;
+  passportNumber: string;
+  nationality: string;
+  dateOfBirth: string | null;
+  mobileNumber: string;
+  emergencyContact: string | null;
+  joiningDate: string;
+  jobDesignation: string;
+  department: string;
+  employmentStatus: string;
+  basicSalary: number;
+  allowances: number;
+  totalMonthlySalary: number;
+  previousSalaryBalance: number;
+  bankName: string | null;
+  iban: string | null;
+  documents: EmployeeDocItem[];
+  salaryTransactions: EmployeeSalaryTxItem[];
+  balanceSummary: EmployeeBalanceSummary;
+}
+
+export function EmployeeDetailView({
+  employee,
+}: {
+  employee: EmployeeProfileData;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const [editOpen, setEditOpen] = React.useState(false);
+  const [docOpen, setDocOpen] = React.useState(false);
+  const [replaceTarget, setReplaceTarget] = React.useState<{
+    id: string;
+    documentType: string;
+    title: string;
+    documentNumber: string | null;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    React.useState<EmployeeDocItem | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [salarySheetOpen, setSalarySheetOpen] = React.useState(false);
+  const [editTxTarget, setEditTxTarget] =
+    React.useState<EmployeeSalaryTxItem | null>(null);
+  const [deleteTxTarget, setDeleteTxTarget] =
+    React.useState<EmployeeSalaryTxItem | null>(null);
+  const [deletingTx, setDeletingTx] = React.useState(false);
+  const [previewDoc, setPreviewDoc] = React.useState<EmployeeDocItem | null>(
+    null
+  );
+
+  const currentDocs = employee.documents.filter((d) => d.isCurrent);
+  const historicalDocs = employee.documents.filter((d) => !d.isCurrent);
+  const currentEmiratesId = currentDocs.find(
+    (d) => d.documentType === "EMIRATES_ID" && d.documentNumber
+  );
+  const formattedEmiratesId = currentEmiratesId?.documentNumber
+    ? formatEmiratesId(currentEmiratesId.documentNumber)
+    : null;
+  const expiringIdOrVisa = currentDocs.filter(
+    (d) =>
+      (d.documentType === "VISA" || d.documentType === "EMIRATES_ID") &&
+      (d.expiryStatus === "expiring" || d.expiryStatus === "expired") &&
+      d.expiresAt
+  );
+
+  async function handleDeleteDoc() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(
+        `/api/employees/${employee.id}/documents/${deleteTarget.id}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const data = await res.json();
+        toast({
+          tone: "error",
+          title: "Delete Failed",
+          description: data.error ?? "Unable to delete document.",
+        });
+        return;
+      }
+      toast({
+        tone: "success",
+        title: "Document Deleted",
+        description: "Removed from Private Secure Vault.",
+      });
+      setDeleteTarget(null);
+      router.refresh();
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function handleDeleteSalaryTx() {
+    if (!deleteTxTarget) return;
+    setDeletingTx(true);
+    try {
+      const res = await fetch(
+        `/api/employees/${employee.id}/balance-sheet/${deleteTxTarget.id}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Delete Failed",
+          description: "Unable to delete salary entry.",
+        });
+        return;
+      }
+      toast({
+        tone: "success",
+        title: "Entry Removed",
+        description: "Balance sheet updated.",
+      });
+      setDeleteTxTarget(null);
+      router.refresh();
+    } finally {
+      setDeletingTx(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button asChild variant="outline" size="sm">
+          <Link href="/employees">
+            <ArrowLeft className="size-3.5" />
+            <span>Back to Employees</span>
+          </Link>
+        </Button>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setEditOpen(true)}
+          >
+            <Edit3 className="size-4" />
+            <span>Edit Profile</span>
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setReplaceTarget(null);
+              setDocOpen(true);
+            }}
+          >
+            <Plus className="size-4" />
+            <span>Upload Document</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Employee Profile Header Card */}
+      <Card className="border-border bg-card shadow-2xs">
+        <CardContent className="p-5 sm:p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+              {employee.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={employee.photoUrl}
+                  alt={employee.fullName}
+                  className="size-24 sm:size-28 rounded-2xl object-cover border border-border shadow-sm shrink-0"
+                />
+              ) : (
+                <div className="flex size-24 sm:size-28 items-center justify-center rounded-2xl bg-secondary text-2xl font-semibold text-foreground border border-border shrink-0">
+                  {employee.fullName.slice(0, 2).toUpperCase()}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                    {employee.fullName}
+                  </h1>
+                  {employee.employeeCode && (
+                    <Badge variant="gold" className="font-mono">
+                      {employee.employeeCode}
+                    </Badge>
+                  )}
+                  <StatusBadge
+                    status={
+                      employee.employmentStatus === "ACTIVE"
+                        ? "active"
+                        : "pending"
+                    }
+                    label={employee.employmentStatus}
+                  />
+                  {expiringIdOrVisa.length > 0 && (
+                    <div className="group/id-exp relative inline-flex">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-help ${
+                          expiringIdOrVisa.some(
+                            (d) => d.expiryStatus === "expired"
+                          )
+                            ? "border-rose-300 bg-rose-50 text-rose-700"
+                            : "border-amber-300 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        <AlertTriangle className="size-3.5" />
+                        <span>
+                          {expiringIdOrVisa.some(
+                            (d) => d.expiryStatus === "expired"
+                          )
+                            ? "ID / Visa Expired"
+                            : "ID / Visa Expiring Soon"}
+                        </span>
+                      </span>
+                      <div className="pointer-events-none invisible opacity-0 group-hover/id-exp:visible group-hover/id-exp:opacity-100 transition-opacity absolute left-0 top-full z-30 mt-2 w-64 rounded-xl border border-border bg-card p-3 text-xs shadow-xl">
+                        <p className="font-semibold text-foreground mb-1.5">
+                          Expiring within 2 Months
+                        </p>
+                        <div className="space-y-1">
+                          {expiringIdOrVisa.map((doc) => {
+                            const days = getDaysUntilDate(doc.expiresAt!);
+                            return (
+                              <div
+                                key={doc.id}
+                                className="flex items-center justify-between gap-2 text-[11px]"
+                              >
+                                <span className="font-medium text-foreground">
+                                  {doc.documentType === "EMIRATES_ID"
+                                    ? "Emirates ID"
+                                    : "UAE Visa"}
+                                </span>
+                                <span
+                                  className={
+                                    days < 0
+                                      ? "font-mono font-semibold text-rose-700"
+                                      : "font-mono font-semibold text-amber-800"
+                                  }
+                                >
+                                  {days < 0
+                                    ? `Expired (${formatDubaiDate(doc.expiresAt!)})`
+                                    : `${days}d left · ${formatDubaiDate(doc.expiresAt!)}`}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  {employee.jobDesignation} · {employee.nationality} · Joined{" "}
+                  {formatDubaiDate(employee.joiningDate)}
+                </p>
+              </div>
+            </div>
+
+            {/* Authentic Emirates ID Card Preview inside Profile */}
+            {formattedEmiratesId && (
+              <div className="w-full lg:w-[340px] shrink-0 rounded-xl border border-slate-200/90 bg-gradient-to-br from-slate-50 via-white to-sky-50/80 p-3.5 shadow-xs">
+                <div className="flex items-center justify-between border-b border-slate-200/70 pb-2 mb-2.5">
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-600">
+                      United Arab Emirates
+                    </p>
+                    <p className="text-[9px] font-semibold uppercase tracking-wider text-amber-700">
+                      Identity Card
+                    </p>
+                  </div>
+                  {/* Metallic Gold EMV Chip */}
+                  <div className="h-5 w-7 rounded-[4px] border border-amber-500/60 bg-gradient-to-br from-amber-200 via-amber-300 to-amber-400 p-0.5">
+                    <div className="h-full w-full rounded-[2px] border border-amber-600/30" />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {employee.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={employee.photoUrl}
+                      alt={employee.fullName}
+                      className="h-16 w-13 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-13 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500 border border-slate-200 shrink-0">
+                      {employee.fullName.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div>
+                      <p className="text-[9px] uppercase tracking-wider text-slate-400">
+                        ID Number
+                      </p>
+                      <p className="font-mono text-xs font-bold tracking-wider text-slate-900">
+                        {formattedEmiratesId}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <div className="truncate">
+                        <span className="text-slate-400">Nat: </span>
+                        <span className="font-medium text-slate-700">
+                          {employee.nationality}
+                        </span>
+                      </div>
+                      {currentEmiratesId?.expiresAt && (
+                        <div className="shrink-0">
+                          <span className="text-slate-400">Exp: </span>
+                          <span className="font-mono font-medium text-slate-700">
+                            {formatDubaiDate(currentEmiratesId.expiresAt)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Profile & Salary Cards */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Personal &amp; Contact</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Passport #</span>
+              <span className="font-mono font-medium">
+                {employee.passportNumber}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Emirates ID</span>
+              <span className="font-mono font-medium">
+                {formattedEmiratesId ?? "—"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Nationality</span>
+              <span className="font-medium">{employee.nationality}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Date of Birth</span>
+              <span>
+                {employee.dateOfBirth
+                  ? formatDubaiDate(employee.dateOfBirth)
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Mobile</span>
+              <span className="font-mono">{employee.mobileNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Emergency Contact</span>
+              <span>{employee.emergencyContact ?? "—"}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Wallet className="size-4 text-brand-gold-deep" />
+              Monthly Salary
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Basic Salary</span>
+              <span className="font-mono">
+                {formatAED(employee.basicSalary)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Allowances</span>
+              <span className="font-mono">
+                {formatAED(employee.allowances)}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-border pt-2 font-semibold">
+              <span>Total Monthly Salary</span>
+              <span className="font-mono text-base">
+                {employee.employmentStatus === "RESIGNED" ||
+                employee.employmentStatus === "TERMINATED"
+                  ? "AED 0.00 (Not counted)"
+                  : formatAED(employee.totalMonthlySalary)}
+              </span>
+            </div>
+            <div className="flex justify-between border-t border-border pt-2">
+              <span className="text-muted-foreground">
+                Previous Salary Balance Fund
+              </span>
+              <span
+                className={
+                  employee.previousSalaryBalance > 0
+                    ? "font-mono font-semibold text-amber-800"
+                    : "font-mono text-muted-foreground"
+                }
+              >
+                {formatAED(employee.previousSalaryBalance)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Salary Balance Sheet (Per Employee) */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Wallet className="size-4 text-brand-gold-deep" />
+              <span>Salary Balance Sheet · {formatDubaiMonthYear()}</span>
+            </CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {formatDubaiMonthYear()} monthly salary, deductions (absent,
+              advance, etc.), previous balance fund, and net payable.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadBalanceSheetExcel({
+                  filename: `${employee.employeeCode ?? employee.fullName}-balance-sheet-${new Date().toISOString().slice(0, 7)}.csv`,
+                  monthLabel: formatDubaiMonthYear(),
+                  summaries: [
+                    {
+                      employeeCode: employee.employeeCode,
+                      fullName: employee.fullName,
+                      jobDesignation: employee.jobDesignation,
+                      employmentStatus: employee.employmentStatus,
+                      ...employee.balanceSummary,
+                    },
+                  ],
+                  transactions: employee.salaryTransactions.map((tx) => ({
+                    employeeName: employee.fullName,
+                    transactionType: tx.transactionType,
+                    reason: tx.reason,
+                    amount: tx.amount,
+                    transactionDate: tx.transactionDate,
+                    notes: tx.notes,
+                  })),
+                })
+              }
+            >
+              <FileSpreadsheet className="size-3.5" />
+              <span>Excel</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                downloadBalanceSheetPdf({
+                  title: `Salary Balance Sheet · ${employee.fullName}`,
+                  monthLabel: formatDubaiMonthYear(),
+                  summaries: [
+                    {
+                      employeeCode: employee.employeeCode,
+                      fullName: employee.fullName,
+                      jobDesignation: employee.jobDesignation,
+                      employmentStatus: employee.employmentStatus,
+                      ...employee.balanceSummary,
+                    },
+                  ],
+                  transactions: employee.salaryTransactions.map((tx) => ({
+                    employeeName: employee.fullName,
+                    transactionType: tx.transactionType,
+                    reason: tx.reason,
+                    amount: tx.amount,
+                    transactionDate: tx.transactionDate,
+                    notes: tx.notes,
+                  })),
+                })
+              }
+            >
+              <Printer className="size-3.5" />
+              <span>PDF</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditTxTarget(null);
+                setSalarySheetOpen(true);
+              }}
+            >
+              <Plus className="size-4" />
+              <span>Deduct / Adjust Salary</span>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5 pt-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Base Salary
+              </p>
+              <p className="mt-1 font-mono text-sm font-semibold">
+                {formatAED(employee.balanceSummary.baseSalary)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Prev. Balance
+              </p>
+              <p className="mt-1 font-mono text-sm font-semibold">
+                {formatAED(employee.balanceSummary.previousBalance)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Additions
+              </p>
+              <p className="mt-1 font-mono text-sm font-semibold text-emerald-700">
+                +{formatAED(employee.balanceSummary.totalAdditions)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Deductions
+              </p>
+              <p className="mt-1 font-mono text-sm font-semibold text-rose-700">
+                -{formatAED(employee.balanceSummary.totalDeductions)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Paid
+              </p>
+              <p className="mt-1 font-mono text-sm font-semibold">
+                -{formatAED(employee.balanceSummary.totalPayments)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-brand-gold/50 bg-accent/45 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Net Balance
+              </p>
+              <p className="mt-1 font-mono text-sm font-bold text-foreground">
+                {formatAED(employee.balanceSummary.netBalance)}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 border-t border-border/80 pt-4">
+            <div className="flex items-center justify-between px-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Statement Breakdown
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {1 +
+                  (employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
+                  employee.salaryTransactions.length}{" "}
+                entries
+              </p>
+            </div>
+
+            <div className="divide-y divide-border/80 overflow-hidden rounded-xl border border-border bg-card">
+              {/* Current Month Base Salary Opening Entry */}
+              <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+                    <CalendarCheck className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">
+                        {formatDubaiMonthYear()} Salary
+                      </span>
+                      <Badge variant="gold" className="text-[10px]">
+                        Monthly Salary
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {employee.employmentStatus === "RESIGNED" ||
+                      employee.employmentStatus === "TERMINATED"
+                        ? `Excluded (${employee.employmentStatus})`
+                        : `Basic (${formatAED(employee.basicSalary)}) + Allowances (${formatAED(employee.allowances)})`}
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono font-semibold text-emerald-700 shrink-0">
+                  +{formatAED(employee.balanceSummary.baseSalary)}
+                </span>
+              </div>
+
+              {/* Previous Salary Balance Fund Entry (if > 0) */}
+              {employee.balanceSummary.previousBalance > 0 && (
+                <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+                      <History className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-foreground">
+                          Previous Salary Balance Fund
+                        </span>
+                        <Badge variant="warning" className="text-[10px]">
+                          Carried Forward
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Unpaid balance from previous month
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-mono font-semibold text-amber-800 shrink-0">
+                    +{formatAED(employee.balanceSummary.previousBalance)}
+                  </span>
+                </div>
+              )}
+
+              {employee.salaryTransactions.map((tx) => {
+                const rollback = getSalaryRollbackStatus(tx.createdAt);
+                const isDed = tx.transactionType === "DEDUCTION";
+                const isAdd = tx.transactionType === "ADDITION";
+                return (
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-xl border ${
+                          isDed
+                            ? "border-rose-200 bg-rose-50 text-rose-700"
+                            : isAdd
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-sky-200 bg-sky-50 text-sky-700"
+                        }`}
+                      >
+                        {isDed ? (
+                          <MinusCircle className="size-4" />
+                        ) : isAdd ? (
+                          <PlusCircle className="size-4" />
+                        ) : (
+                          <Wallet className="size-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">
+                            {tx.reason}
+                          </span>
+                          <Badge
+                            variant={
+                              isDed
+                                ? "danger"
+                                : isAdd
+                                  ? "success"
+                                  : "outline"
+                            }
+                            className="text-[10px]"
+                          >
+                            {tx.transactionType}
+                          </Badge>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                              rollback.canModify
+                                ? "border-amber-300 bg-amber-50 text-amber-800"
+                                : "border-border bg-secondary text-muted-foreground"
+                            }`}
+                          >
+                            {rollback.canModify
+                              ? `Rollback: ${rollback.hoursRemaining}h left`
+                              : "Locked (>2d)"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {formatDubaiDate(tx.transactionDate)}
+                          {tx.notes ? ` · ${tx.notes}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`font-mono font-semibold mr-1 ${
+                          tx.transactionType === "ADDITION"
+                            ? "text-emerald-700"
+                            : tx.transactionType === "DEDUCTION"
+                              ? "text-rose-700"
+                              : "text-foreground"
+                        }`}
+                      >
+                        {tx.transactionType === "ADDITION" ? "+" : "-"}
+                        {formatAED(tx.amount)}
+                      </span>
+                      {rollback.canModify && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            title="Edit within 2-day window"
+                            onClick={() => {
+                              setEditTxTarget(tx);
+                              setSalarySheetOpen(true);
+                            }}
+                          >
+                            <Edit3 className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            title="Rollback / delete within 2-day window"
+                            className="text-destructive hover:bg-rose-50"
+                            onClick={() => setDeleteTxTarget(tx)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Employee Documents */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Shield className="size-4 text-brand-gold-deep" />
+            Employee Documents ({currentDocs.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {currentDocs.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-6 text-center">
+              No documents uploaded yet. Upload Passport, Emirates ID, Visa,
+              Labour Contract, or Medical Insurance.
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {currentDocs.map((doc) => {
+                const isImage = doc.mimeType.startsWith("image/");
+                const isPdf = doc.mimeType === "application/pdf";
+                return (
+                  <div
+                    key={doc.id}
+                    className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xs transition-all hover:border-brand-gold/50 hover:shadow-sm"
+                  >
+                    {/* Visual Card Preview (Image or PDF) */}
+                    <button
+                      type="button"
+                      disabled={!doc.previewUrl}
+                      onClick={() => doc.previewUrl && setPreviewDoc(doc)}
+                      className="group relative h-40 w-full overflow-hidden border-b border-border bg-secondary/40 text-left cursor-pointer disabled:cursor-default"
+                    >
+                      {doc.previewUrl && isImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={doc.previewUrl}
+                          alt={doc.title}
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                        />
+                      ) : doc.previewUrl && isPdf ? (
+                        <div className="relative h-full w-full bg-white">
+                          <iframe
+                            src={`${doc.previewUrl}#toolbar=0&navpanes=0&scrollbar=0`}
+                            title={doc.title}
+                            className="h-full w-full border-0 pointer-events-none"
+                          />
+                          <span className="absolute top-2.5 left-2.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
+                            PDF
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted-foreground">
+                          <FileText className="size-8 text-brand-gold-deep" />
+                          <span className="text-xs font-medium">
+                            {doc.documentType}
+                          </span>
+                        </div>
+                      )}
+                      {doc.previewUrl && (
+                        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-lg bg-foreground/80 px-2.5 py-1 text-[11px] font-medium text-background opacity-0 transition-opacity group-hover:opacity-100">
+                          <Eye className="size-3" />
+                          <span>Click to Preview</span>
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Card Details & Actions */}
+                    <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-foreground">
+                            {doc.title}
+                          </span>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {doc.documentType}
+                          </Badge>
+                          {doc.expiryStatus === "expired" && (
+                            <Badge variant="danger" className="text-[10px]">
+                              Expired
+                            </Badge>
+                          )}
+                          {doc.expiryStatus === "expiring" && (
+                            <Badge variant="warning" className="text-[10px]">
+                              Expiring Soon
+                            </Badge>
+                          )}
+                          {doc.expiryStatus === "valid" && (
+                            <Badge variant="success" className="text-[10px]">
+                              Valid
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {doc.fileName}
+                          {doc.documentNumber
+                            ? ` · #${
+                                doc.documentType === "EMIRATES_ID"
+                                  ? formatEmiratesId(doc.documentNumber)
+                                  : doc.documentNumber
+                              }`
+                            : ""}
+                        </p>
+                        {doc.expiresAt && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Expires {formatDubaiDate(doc.expiresAt)}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 border-t border-border/80 pt-3">
+                        {doc.previewUrl && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            className="flex-1 h-8 rounded-lg px-2.5 text-xs"
+                            onClick={() => setPreviewDoc(doc)}
+                          >
+                            <Eye className="size-3.5" />
+                            <span>View</span>
+                          </Button>
+                        )}
+                        {doc.downloadUrl && (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="flex-1 h-8 rounded-lg px-2.5 text-xs hover:border-brand-gold/60 hover:bg-accent/40"
+                          >
+                            <a href={doc.downloadUrl}>
+                              <Download className="size-3.5 text-brand-gold-deep" />
+                              <span>Download</span>
+                            </a>
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-lg px-2.5 text-xs"
+                          title="Replace document"
+                          onClick={() => {
+                            setReplaceTarget({
+                              id: doc.id,
+                              documentType: doc.documentType,
+                              title: doc.title,
+                              documentNumber: doc.documentNumber,
+                            });
+                            setDocOpen(true);
+                          }}
+                        >
+                          <RefreshCw className="size-3.5" />
+                          <span>Replace</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          title="Delete document"
+                          className="size-8 shrink-0 rounded-lg text-destructive hover:bg-rose-50"
+                          onClick={() => setDeleteTarget(doc)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Historical Replaced Documents */}
+      {historicalDocs.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm text-muted-foreground">
+              Historical Document Records ({historicalDocs.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {historicalDocs.map((doc) => (
+              <div
+                key={doc.id}
+                className="flex items-center justify-between rounded-xl border border-border/70 bg-secondary/30 px-3.5 py-2.5 text-xs"
+              >
+                <div>
+                  <span className="font-medium">{doc.title}</span> (
+                  {doc.documentType}) · {doc.fileName}
+                </div>
+                <div className="flex items-center gap-2">
+                  {doc.downloadUrl && (
+                    <a
+                      href={doc.downloadUrl}
+                      className="font-medium text-brand-gold-deep hover:underline"
+                    >
+                      Download
+                    </a>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:bg-rose-50"
+                    onClick={() => setDeleteTarget(doc)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <EmployeeFormSheet
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        initialEmployee={employee}
+        onSuccess={() => router.refresh()}
+      />
+
+      <EmployeeDocumentSheet
+        key={replaceTarget?.id ?? "new-doc"}
+        open={docOpen}
+        onOpenChange={setDocOpen}
+        employeeId={employee.id}
+        replaceTarget={replaceTarget}
+        onSuccess={() => router.refresh()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+        title="Delete Document"
+        description={`Are you sure you want to permanently delete "${deleteTarget?.title}"?`}
+        confirmLabel="Delete Document"
+        destructive
+        loading={deleting}
+        onConfirm={handleDeleteDoc}
+      />
+
+      <SalaryTransactionSheet
+        key={editTxTarget?.id ?? "new-emp-tx"}
+        open={salarySheetOpen}
+        onOpenChange={setSalarySheetOpen}
+        fixedEmployeeId={employee.id}
+        fixedEmployeeName={employee.fullName}
+        initialTransaction={editTxTarget}
+        onSuccess={() => router.refresh()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTxTarget)}
+        onOpenChange={(v) => !v && setDeleteTxTarget(null)}
+        title="Remove Balance Sheet Entry?"
+        description={
+          deleteTxTarget
+            ? `Remove "${deleteTxTarget.reason}" (${formatAED(deleteTxTarget.amount)})?`
+            : ""
+        }
+        confirmLabel="Remove Entry"
+        destructive
+        loading={deletingTx}
+        onConfirm={handleDeleteSalaryTx}
+      />
+
+      {/* In-App Document Preview Modal (Image or PDF) */}
+      <Dialog
+        open={Boolean(previewDoc)}
+        onOpenChange={(v) => !v && setPreviewDoc(null)}
+      >
+        <DialogContent className="max-w-3xl">
+          {previewDoc && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex flex-wrap items-center justify-between gap-2 pr-8">
+                  <span className="truncate">{previewDoc.title}</span>
+                  <div className="flex items-center gap-2">
+                    {previewDoc.downloadUrl && (
+                      <Button asChild size="sm" variant="outline">
+                        <a href={previewDoc.downloadUrl}>
+                          <Download className="size-3.5" />
+                          <span>Download</span>
+                        </a>
+                      </Button>
+                    )}
+                    {previewDoc.previewUrl && (
+                      <Button asChild size="sm" variant="outline">
+                        <a
+                          href={previewDoc.previewUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink className="size-3.5" />
+                          <span>Open</span>
+                        </a>
+                      </Button>
+                    )}
+                  </div>
+                </DialogTitle>
+              </DialogHeader>
+
+              <div className="mt-2 flex items-center justify-center overflow-hidden rounded-xl border border-border bg-secondary/30">
+                {previewDoc.previewUrl &&
+                previewDoc.mimeType.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewDoc.previewUrl}
+                    alt={previewDoc.title}
+                    className="max-h-[72vh] w-auto object-contain"
+                  />
+                ) : previewDoc.previewUrl &&
+                  previewDoc.mimeType === "application/pdf" ? (
+                  <iframe
+                    src={previewDoc.previewUrl}
+                    title={previewDoc.title}
+                    className="h-[72vh] w-full border-0 bg-white"
+                  />
+                ) : (
+                  <div className="p-10 text-center text-sm text-muted-foreground">
+                    Preview not available for this file type. Use Download above.
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

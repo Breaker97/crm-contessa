@@ -1,0 +1,1037 @@
+"use client";
+
+import * as React from "react";
+import {
+  CheckCircle2,
+  Crown,
+  Flame,
+  Gift,
+  MapPin,
+  Plus,
+  Scissors,
+  Search,
+  Shirt,
+  ShoppingBag,
+  Sparkles,
+  Tag,
+  Trash2,
+} from "lucide-react";
+
+const CUSTOM_LABEL_PRESETS = [
+  { value: "VIP", label: "VIP", icon: Crown },
+  { value: "Top Urgent", label: "Top Urgent", icon: Flame },
+  { value: "Bridal", label: "Bridal", icon: Sparkles },
+  { value: "Alteration", label: "Alteration", icon: Scissors },
+  { value: "Gift", label: "Gift", icon: Gift },
+] as const;
+import { formatAED } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/toast";
+import { ErrorMessage } from "@/components/crm/form-field";
+
+interface AddressOption {
+  id: string;
+  label: string | null;
+  emirate: string;
+  street: string;
+  instructions?: string | null;
+  isDefault: boolean;
+}
+
+interface ProductOption {
+  id: string;
+  title: string;
+  sku: string | null;
+  basePrice: number;
+  imageUrl: string | null;
+  variants: {
+    id: string;
+    title: string;
+    sku: string | null;
+    size: string | null;
+    color: string | null;
+    price: number;
+  }[];
+}
+
+interface OrderLineDraft {
+  productId: string;
+  variantId: string;
+  imageUrl: string | null;
+  searchQuery: string;
+  pickerOpen: boolean;
+  titleSnapshot: string;
+  skuSnapshot: string;
+  sizeSnapshot: string;
+  colorSnapshot: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+interface CreateOrderSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: (orderId?: string) => void;
+}
+
+export function CreateOrderSheet({
+  open,
+  onOpenChange,
+  onSuccess,
+}: CreateOrderSheetProps) {
+  const { toast } = useToast();
+  const [products, setProducts] = React.useState<ProductOption[]>([]);
+
+  // Step 1: Mobile & Email lookup fields
+  const [lookupPhone, setLookupPhone] = React.useState("+971 ");
+  const [lookupEmail, setLookupEmail] = React.useState("");
+  const [matchedCustomerId, setMatchedCustomerId] = React.useState<string | null>(
+    null
+  );
+  const [matchedCode, setMatchedCode] = React.useState<string | null>(null);
+  const [fullName, setFullName] = React.useState("");
+  const [secondaryPhone, setSecondaryPhone] = React.useState("");
+
+  // Addresses
+  const [savedAddresses, setSavedAddresses] = React.useState<AddressOption[]>([]);
+  const [shippingAddressId, setShippingAddressId] = React.useState("");
+  const [addingNewAddress, setAddingNewAddress] = React.useState(false);
+  const [addrLabel, setAddrLabel] = React.useState("Home");
+  const [addrEmirate, setAddrEmirate] = React.useState("Dubai");
+  const [addrStreet, setAddrStreet] = React.useState("");
+  const [addrInstructions, setAddrInstructions] = React.useState("");
+
+  // Order meta
+  const [source, setSource] = React.useState("WHATSAPP");
+  const [discountType, setDiscountType] = React.useState<"AED" | "PERCENT">("AED");
+  const [discountValue, setDiscountValue] = React.useState("0");
+  const [shippingOption, setShippingOption] = React.useState("0");
+  const [customShippingFee, setCustomShippingFee] = React.useState("");
+  const includeVat = true; // Mandatory 5% UAE VAT
+  const [isUrgent, setIsUrgent] = React.useState(false);
+  const [expectedDeliveryDate, setExpectedDeliveryDate] = React.useState("");
+  const [customLabel, setCustomLabel] = React.useState("");
+  const [tailoringNotes, setTailoringNotes] = React.useState("");
+
+  const [items, setItems] = React.useState<OrderLineDraft[]>([
+    {
+      productId: "",
+      variantId: "",
+      imageUrl: null,
+      searchQuery: "",
+      pickerOpen: false,
+      titleSnapshot: "",
+      skuSnapshot: "",
+      sizeSnapshot: "",
+      colorSnapshot: "",
+      quantity: 1,
+      unitPrice: 0,
+    },
+  ]);
+
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    fetch("/api/orders/options")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok) {
+          setProducts(data.products ?? []);
+        }
+      })
+      .catch(() => {});
+  }, [open]);
+
+  // Auto-lookup customer by Mobile Number or Email ID
+  React.useEffect(() => {
+    if (!open) return;
+    const digits = lookupPhone.replace(/\D/g, "");
+    const hasEmail = lookupEmail.includes("@") && lookupEmail.includes(".");
+    if (digits.length < 7 && !hasEmail) {
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/customers/lookup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            phone: lookupPhone,
+            email: lookupEmail,
+          }),
+        });
+        const data = await res.json();
+        if (data.customer) {
+          const c = data.customer;
+          setMatchedCustomerId(c.id);
+          setMatchedCode(c.customerCode ?? null);
+          setFullName(c.fullName);
+          setLookupPhone(c.phone);
+          setSecondaryPhone(c.secondaryPhone ?? "");
+          setLookupEmail(c.email ?? "");
+          setSavedAddresses(c.addresses ?? []);
+          const defAddr =
+            c.addresses?.find((a: AddressOption) => a.isDefault) ??
+            c.addresses?.[0];
+          setShippingAddressId(defAddr?.id ?? "");
+          setAddingNewAddress((c.addresses ?? []).length === 0);
+        } else if (matchedCustomerId) {
+          // Clear match only if user cleared the lookup
+          setMatchedCustomerId(null);
+          setMatchedCode(null);
+          setSavedAddresses([]);
+          setShippingAddressId("");
+        }
+      } catch {
+        // ignore transient lookup errors
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lookupPhone, lookupEmail]);
+
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0
+  );
+  const rawDiscount = Math.max(0, Number(discountValue || 0));
+  const discount =
+    discountType === "PERCENT"
+      ? Number(((subtotal * Math.min(100, rawDiscount)) / 100).toFixed(2))
+      : rawDiscount;
+  const shipping =
+    shippingOption === "CUSTOM"
+      ? Math.max(0, Number(customShippingFee || 0))
+      : Number(shippingOption || 0);
+  const taxable = Math.max(0, subtotal - discount);
+  const vat = includeVat ? Number((taxable * 0.05).toFixed(2)) : 0;
+  const total = Number((taxable + vat + shipping).toFixed(2));
+
+  function handleSelectProduct(idx: number, prodId: string) {
+    const product = products.find((p) => p.id === prodId);
+    if (!product) {
+      setItems((prev) =>
+        prev.map((it, i) =>
+          i === idx
+            ? {
+                ...it,
+                productId: "",
+                variantId: "",
+                imageUrl: null,
+                pickerOpen: false,
+              }
+            : it
+        )
+      );
+      return;
+    }
+    const firstVar = product.variants[0];
+    setItems((prev) =>
+      prev.map((it, i) =>
+        i === idx
+          ? {
+              ...it,
+              productId: product.id,
+              variantId: firstVar?.id ?? "",
+              imageUrl: product.imageUrl,
+              searchQuery: product.title,
+              pickerOpen: false,
+              titleSnapshot: product.title,
+              skuSnapshot: firstVar?.sku ?? product.sku ?? "",
+              sizeSnapshot: firstVar?.size ?? "",
+              colorSnapshot: firstVar?.color ?? "",
+              unitPrice: firstVar?.price ?? product.basePrice,
+            }
+          : it
+      )
+    );
+  }
+
+  function handleSelectVariant(idx: number, varId: string) {
+    const line = items[idx];
+    const product = products.find((p) => p.id === line?.productId);
+    const variant = product?.variants.find((v) => v.id === varId);
+    if (!variant) return;
+    setItems((prev) =>
+      prev.map((it, i) =>
+        i === idx
+          ? {
+              ...it,
+              variantId: variant.id,
+              skuSnapshot: variant.sku ?? "",
+              sizeSnapshot: variant.size ?? "",
+              colorSnapshot: variant.color ?? "",
+              unitPrice: variant.price,
+            }
+          : it
+      )
+    );
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+
+    try {
+      const payload = {
+        customerId: matchedCustomerId ?? undefined,
+        customerEdits: matchedCustomerId
+          ? {
+              fullName,
+              phone: lookupPhone,
+              secondaryPhone,
+              email: lookupEmail,
+            }
+          : undefined,
+        newAddress:
+          matchedCustomerId && (addingNewAddress || savedAddresses.length === 0) && addrStreet.trim().length >= 2
+            ? {
+                label: addrLabel,
+                emirate: addrEmirate,
+                street: addrStreet,
+                instructions: addrInstructions,
+              }
+            : undefined,
+        quickCustomer: !matchedCustomerId
+          ? {
+              fullName,
+              phone: lookupPhone,
+              secondaryPhone,
+              email: lookupEmail,
+              emirate: addrEmirate,
+              street: addrStreet,
+              instructions: addrInstructions,
+            }
+          : undefined,
+        shippingAddressId:
+          matchedCustomerId && !addingNewAddress && shippingAddressId
+            ? shippingAddressId
+            : undefined,
+        source,
+        discountAmount: discount,
+        shippingFee: shipping,
+        includeVat,
+        isUrgent,
+        expectedDeliveryDate,
+        customLabel,
+        tailoringNotes,
+        items: items.map((it) => ({
+          productId: it.productId || null,
+          variantId: it.variantId || null,
+          titleSnapshot: it.titleSnapshot,
+          skuSnapshot: it.skuSnapshot || null,
+          sizeSnapshot: it.sizeSnapshot || null,
+          colorSnapshot: it.colorSnapshot || null,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+        })),
+      };
+
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error ?? "Unable to create order.");
+        return;
+      }
+
+      toast({
+        tone: "success",
+        title: "Order Created",
+        description: `${data.order.orderNumber} (${formatAED(
+          Number(data.order.totalAmount)
+        )}) saved.`,
+      });
+      onOpenChange(false);
+      onSuccess(data.order.id);
+    } catch {
+      setError("Network error while saving order.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="md:max-w-xl">
+        <SheetHeader className="border-b border-border pb-4">
+          <div className="flex items-center gap-2">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
+              <ShoppingBag className="size-4" />
+            </span>
+            <div>
+              <SheetTitle>Create New Order</SheetTitle>
+              <SheetDescription>
+                Enter mobile or email first to auto-load existing customer details.
+              </SheetDescription>
+            </div>
+          </div>
+        </SheetHeader>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-1 flex-col overflow-hidden"
+        >
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+            <ErrorMessage message={error} />
+
+            {/* Step 1: Customer Lookup by Mobile & Email */}
+            <div className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                  1. Customer Lookup &amp; Contact
+                </Label>
+                {matchedCustomerId ? (
+                  <Badge variant="success" className="gap-1">
+                    <CheckCircle2 className="size-3" />
+                    Existing ({matchedCode ?? "CRM"})
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary">New Customer</Badge>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="co-phone">Primary Mobile *</Label>
+                  <Input
+                    id="co-phone"
+                    type="tel"
+                    required
+                    placeholder="+971 50 123 4567"
+                    value={lookupPhone}
+                    onChange={(e) => setLookupPhone(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="co-email">Email ID</Label>
+                  <Input
+                    id="co-email"
+                    type="email"
+                    placeholder="customer@example.com"
+                    value={lookupEmail}
+                    onChange={(e) => setLookupEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="co-name">Full Name *</Label>
+                  <Input
+                    id="co-name"
+                    required
+                    placeholder="e.g. Mariam Al Maktoum"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="co-sec-phone">Secondary Mobile</Label>
+                  <Input
+                    id="co-sec-phone"
+                    type="tel"
+                    placeholder="Optional secondary number"
+                    value={secondaryPhone}
+                    onChange={(e) => setSecondaryPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Saved Delivery Addresses or Add New Address */}
+              <div className="space-y-2 pt-2 border-t border-border">
+                <div className="flex items-center justify-between">
+                  <Label className="flex items-center gap-1.5 text-xs">
+                    <MapPin className="size-3.5 text-brand-gold-deep" />
+                    Delivery Address
+                  </Label>
+                  {matchedCustomerId && savedAddresses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingNewAddress((v) => !v)}
+                      className="text-xs font-medium text-brand-gold-deep hover:underline cursor-pointer"
+                    >
+                      {addingNewAddress
+                        ? "Choose Saved Address"
+                        : "+ Add New Address"}
+                    </button>
+                  )}
+                </div>
+
+                {matchedCustomerId &&
+                savedAddresses.length > 0 &&
+                !addingNewAddress ? (
+                  <Select
+                    value={shippingAddressId}
+                    onChange={(e) => setShippingAddressId(e.target.value)}
+                  >
+                    {savedAddresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label ?? "Address"} — {a.emirate}: {a.street}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <Select
+                      value={addrEmirate}
+                      onChange={(e) => setAddrEmirate(e.target.value)}
+                    >
+                      <option value="Dubai">Dubai</option>
+                      <option value="Abu Dhabi">Abu Dhabi</option>
+                      <option value="Sharjah">Sharjah</option>
+                      <option value="Ajman">Ajman</option>
+                      <option value="Ras Al Khaimah">Ras Al Khaimah</option>
+                      <option value="Fujairah">Fujairah</option>
+                      <option value="Umm Al Quwain">Umm Al Quwain</option>
+                      <option value="GCC">GCC International</option>
+                    </Select>
+                    <Input
+                      placeholder="Label (Home / Office)"
+                      value={addrLabel}
+                      onChange={(e) => setAddrLabel(e.target.value)}
+                    />
+                    <Input
+                      className="sm:col-span-2"
+                      placeholder="Full Street / Villa / Building Address"
+                      value={addrStreet}
+                      onChange={(e) => setAddrStreet(e.target.value)}
+                    />
+                    <Input
+                      className="sm:col-span-2"
+                      placeholder="Delivery instructions (optional)"
+                      value={addrInstructions}
+                      onChange={(e) => setAddrInstructions(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Step 2: Order Items */}
+            <div className="space-y-3 border-t border-border pt-4">
+              <div className="flex items-center justify-between">
+                <Label>2. Order Items</Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setItems((prev) => [
+                      ...prev,
+                      {
+                        productId: "",
+                        variantId: "",
+                        imageUrl: null,
+                        searchQuery: "",
+                        pickerOpen: false,
+                        titleSnapshot: "",
+                        skuSnapshot: "",
+                        sizeSnapshot: "",
+                        colorSnapshot: "",
+                        quantity: 1,
+                        unitPrice: 0,
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  <span>Add Item</span>
+                </Button>
+              </div>
+
+              {items.map((item, idx) => {
+                const prod = products.find((p) => p.id === item.productId);
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-xl border border-border bg-background/60 p-3 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        Item #{idx + 1}
+                      </span>
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setItems((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="text-muted-foreground hover:text-destructive cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {products.length > 0 && (
+                      <div className="relative space-y-2">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            placeholder="Search by model # (e.g. 419, 330) or name..."
+                            className="pl-9"
+                            value={item.searchQuery}
+                            onFocus={() =>
+                              setItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, pickerOpen: true } : it
+                                )
+                              )
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setItems((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx
+                                    ? {
+                                        ...it,
+                                        searchQuery: val,
+                                        pickerOpen: true,
+                                      }
+                                    : it
+                                )
+                              );
+                            }}
+                          />
+                        </div>
+
+                        {/* Selected Product Live Image Preview */}
+                        {item.productId && (
+                          <div className="flex items-center gap-3 rounded-xl border border-brand-gold/30 bg-accent/40 p-2">
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.imageUrl}
+                                alt={item.titleSnapshot}
+                                className="size-12 rounded-lg object-cover border border-border shrink-0"
+                              />
+                            ) : (
+                              <div className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground shrink-0">
+                                <Shirt className="size-5" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-foreground truncate">
+                                {item.titleSnapshot}
+                              </p>
+                              <p className="font-mono text-[11px] text-muted-foreground">
+                                {formatAED(item.unitPrice)}
+                                {item.skuSnapshot
+                                  ? ` · ${item.skuSnapshot}`
+                                  : ""}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Live Search Results Dropdown with Images */}
+                        {item.pickerOpen && (
+                          <div className="max-h-60 overflow-y-auto rounded-xl border border-border bg-card shadow-lg divide-y divide-border">
+                            {products
+                              .filter((p) => {
+                                const q = item.searchQuery.trim().toLowerCase();
+                                if (!q) return true;
+                                return (
+                                  p.title.toLowerCase().includes(q) ||
+                                  (p.sku && p.sku.toLowerCase().includes(q)) ||
+                                  p.variants.some(
+                                    (v) =>
+                                      v.sku && v.sku.toLowerCase().includes(q)
+                                  )
+                                );
+                              })
+                              .slice(0, 25)
+                              .map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectProduct(idx, p.id)
+                                  }
+                                  className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-secondary/70 transition-colors cursor-pointer"
+                                >
+                                  {p.imageUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={p.imageUrl}
+                                      alt={p.title}
+                                      className="size-11 rounded-lg object-cover border border-border shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="flex size-11 items-center justify-center rounded-lg bg-secondary text-muted-foreground shrink-0">
+                                      <Shirt className="size-4" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-semibold text-foreground truncate">
+                                      {p.title}
+                                    </p>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                      {formatAED(p.basePrice)}
+                                      {p.sku ? ` · ${p.sku}` : ""}
+                                    </p>
+                                  </div>
+                                </button>
+                              ))}
+                            {products.filter((p) => {
+                              const q = item.searchQuery.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                p.title.toLowerCase().includes(q) ||
+                                (p.sku && p.sku.toLowerCase().includes(q))
+                              );
+                            }).length === 0 && (
+                              <p className="p-3 text-center text-xs text-muted-foreground">
+                                No matching model found — enter custom item below.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {prod && prod.variants.length > 1 && (
+                      <Select
+                        value={item.variantId}
+                        onChange={(e) =>
+                          handleSelectVariant(idx, e.target.value)
+                        }
+                      >
+                        {prod.variants.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.title} — {formatAED(v.price)}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-muted-foreground">
+                        Item Title *
+                      </label>
+                      <Input
+                        required
+                        placeholder="Garment / Item Title *"
+                        value={item.titleSnapshot}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((it, i) =>
+                              i === idx
+                                ? { ...it, titleSnapshot: e.target.value }
+                                : it
+                            )
+                          )
+                        }
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">
+                          Size
+                        </label>
+                        <Input
+                          placeholder="Size"
+                          value={item.sizeSnapshot}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx
+                                  ? { ...it, sizeSnapshot: e.target.value }
+                                  : it
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">
+                          Color
+                        </label>
+                        <Input
+                          placeholder="Colour"
+                          value={item.colorSnapshot}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx
+                                  ? { ...it, colorSnapshot: e.target.value }
+                                  : it
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">
+                          Qty
+                        </label>
+                        <Input
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx
+                                  ? {
+                                      ...it,
+                                      quantity: Math.max(
+                                        1,
+                                        Number(e.target.value || 1)
+                                      ),
+                                    }
+                                  : it
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-muted-foreground">
+                          Price (AED)
+                        </label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="AED"
+                          value={item.unitPrice}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((it, i) =>
+                                i === idx
+                                  ? {
+                                      ...it,
+                                      unitPrice: Number(e.target.value || 0),
+                                    }
+                                  : it
+                              )
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Source, Fees & Tailoring Notes */}
+            <div className="grid grid-cols-3 gap-3 border-t border-border pt-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="ord-src">Order Source</Label>
+                <Select
+                  id="ord-src"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                >
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="INSTAGRAM">Instagram</option>
+                  <option value="DIRECT">Direct / Atelier</option>
+                  <option value="WEBSITE">Website</option>
+                  <option value="POPUP_EVENT">Pop-up Event</option>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ord-disc">Discount</Label>
+                <div className="flex gap-1.5">
+                  <Select
+                    aria-label="Discount Type"
+                    value={discountType}
+                    onChange={(e) =>
+                      setDiscountType(e.target.value as "AED" | "PERCENT")
+                    }
+                    className="w-24 shrink-0"
+                  >
+                    <option value="AED">AED</option>
+                    <option value="PERCENT">%</option>
+                  </Select>
+                  <Input
+                    id="ord-disc"
+                    type="number"
+                    min="0"
+                    max={discountType === "PERCENT" ? "100" : undefined}
+                    step="0.01"
+                    value={discountValue}
+                    onChange={(e) => setDiscountValue(e.target.value)}
+                  />
+                </div>
+                {discountType === "PERCENT" && discount > 0 && (
+                  <p className="font-mono text-[11px] text-muted-foreground">
+                    = {formatAED(discount)}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ord-ship">Shipping</Label>
+                <Select
+                  id="ord-ship"
+                  value={shippingOption}
+                  onChange={(e) => setShippingOption(e.target.value)}
+                >
+                  <option value="0">Free (AED 0)</option>
+                  <option value="30">AED 30</option>
+                  <option value="50">AED 50</option>
+                  <option value="CUSTOM">Custom Price</option>
+                </Select>
+                {shippingOption === "CUSTOM" && (
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Enter shipping AED"
+                    value={customShippingFee}
+                    onChange={(e) => setCustomShippingFee(e.target.value)}
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-border bg-background/60 p-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="ord-deliv-date">Expected Delivery Date</Label>
+                <DateInput
+                  id="ord-deliv-date"
+                  value={expectedDeliveryDate}
+                  onChange={setExpectedDeliveryDate}
+                />
+                {expectedDeliveryDate && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Auto WhatsApp &amp; Email alert 2 days before at 9:00 AM if
+                    unfulfilled.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="ord-label" className="flex items-center gap-1.5">
+                  <Tag className="size-3.5 text-brand-gold-deep" />
+                  <span>Custom Label (Optional)</span>
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {CUSTOM_LABEL_PRESETS.map((preset) => {
+                    const Icon = preset.icon;
+                    const active = customLabel === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() =>
+                          setCustomLabel(active ? "" : preset.value)
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-brand-gold-deep bg-accent text-foreground"
+                            : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+                        }`}
+                      >
+                        <Icon className="size-3.5 text-brand-gold-deep" />
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Input
+                  id="ord-label"
+                  placeholder="Or type a custom label..."
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                />
+              </div>
+              <label className="sm:col-span-2 flex items-center gap-2.5 text-sm font-medium cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={isUrgent}
+                  onChange={(e) => setIsUrgent(e.target.checked)}
+                  className="size-4 accent-rose-600"
+                />
+                <span className="text-rose-700">
+                  Mark as URGENT Piece (Priority badge on Dashboard &amp; Orders)
+                </span>
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="ord-tailor">Tailoring / Measurement Notes</Label>
+              <textarea
+                id="ord-tailor"
+                rows={2}
+                placeholder="Abaya length 54, sleeve 28, custom piping..."
+                value={tailoringNotes}
+                onChange={(e) => setTailoringNotes(e.target.value)}
+                className="w-full rounded-xl border border-input bg-card px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            {/* Live Totals Summary */}
+            <div className="rounded-xl border border-border bg-secondary/40 p-4 space-y-1.5 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span className="font-mono">{formatAED(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Discount</span>
+                  <span className="font-mono">-{formatAED(discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-muted-foreground">
+                <span>UAE VAT (5% · Mandatory)</span>
+                <span className="font-mono">{formatAED(vat)}</span>
+              </div>
+              {shipping > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Shipping</span>
+                  <span className="font-mono">{formatAED(shipping)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
+                <span>Total</span>
+                <span className="font-mono text-base">{formatAED(total)}</span>
+              </div>
+            </div>
+          </div>
+
+          <SheetFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Creating..." : `Create Order · ${formatAED(total)}`}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}
