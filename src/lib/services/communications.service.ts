@@ -812,3 +812,206 @@ export async function dispatchOrderCreatedNotifications(order: {
     }
   }
 }
+
+export async function dispatchOrderFulfilledNotifications(params: {
+  orderId: string;
+  courierName: string;
+  trackingNumber?: string | null;
+}) {
+  await ensureDefaultTemplates();
+
+  const order = await db.order.findUnique({
+    where: { id: params.orderId },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          whatsapp: true,
+          email: true,
+        },
+      },
+      shippingAddress: true,
+      items: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          product: {
+            select: {
+              images: {
+                orderBy: { position: "asc" },
+                select: { url: true, altText: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!order) return;
+
+  const tracking = params.trackingNumber?.trim() || "Assigned by courier";
+  const vars: Record<string, string> = {
+    name: order.customer.fullName,
+    orderNumber: order.orderNumber,
+    courier: params.courierName,
+    tracking,
+  };
+
+  const [waTpl, emailTpl] = await Promise.all([
+    db.whatsAppTemplate.findUnique({ where: { key: "order_shipped" } }),
+    db.emailTemplate.findUnique({ where: { key: "order_shipped" } }),
+  ]);
+
+  const env = getEnv();
+  const toPhone = order.customer.whatsapp || order.customer.phone;
+
+  // 1. WhatsApp "Order on the way" notification via Meta Cloud API
+  if (toPhone && waTpl) {
+    const bodyText = renderTemplate(waTpl.bodyText, vars);
+    const waRecord = await db.whatsAppMessage.create({
+      data: {
+        customerId: order.customer.id,
+        templateId: waTpl.id,
+        toPhone,
+        bodyText,
+        status: "QUEUED",
+      },
+    });
+
+    if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+      const waRes = await sendWhatsAppMessage({ toPhone, bodyText });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    }
+  }
+
+  // 2. Email "Order on the way" notification via Resend
+  if (order.customer.email && emailTpl) {
+    const subject = renderTemplate(emailTpl.subject, vars);
+    const appOrigin = (env.APP_URL || "https://crm.contessacollection.com").replace(
+      /\/+$/,
+      ""
+    );
+    const logoUrl = `${appOrigin}/logo/logo.png`;
+    const itemsHtml = order.items
+      .map((it) => {
+        const images = it.product?.images ?? [];
+        const colorLower = it.colorSnapshot?.trim().toLowerCase() ?? "";
+        const imageUrl =
+          (colorLower
+            ? images.find((img) =>
+                img.altText?.toLowerCase().includes(colorLower)
+              )?.url
+            : null) ??
+          images[0]?.url ??
+          null;
+        const thumb = imageUrl
+          ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(it.titleSnapshot)}" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;" />`
+          : `<div style="width:48px;height:48px;border-radius:8px;border:1px solid #e7e5e4;background:#faf8f5;text-align:center;line-height:48px;color:#a8a29e;">&#128087;</div>`;
+        return `
+          <tr>
+            <td style="padding:10px 0;border-bottom:1px solid #f0ede8;width:60px;">${thumb}</td>
+            <td style="padding:10px 8px;border-bottom:1px solid #f0ede8;font-size:14px;color:#1c1917;">
+              <strong>${escapeHtml(it.titleSnapshot)}</strong> &times; ${it.quantity}
+            </td>
+          </tr>`;
+      })
+      .join("");
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#faf8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#faf8f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #ece7df;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 18px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td><img src="${escapeHtml(logoUrl)}" alt="Contessa Collection" height="44" style="display:block;height:44px;width:auto;" /></td>
+                  <td style="text-align:right;font-size:12px;letter-spacing:0.08em;color:#78716c;font-weight:600;">ORDER ${escapeHtml(order.orderNumber)}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Your order is on the way!</h1>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.55;color:#57534e;">
+                Dear ${escapeHtml(order.customer.fullName)}, your Contessa Collection order has been dispatched and is on its way to you.
+              </p>
+              <div style="background-color:#faf8f5;border:1px solid #ece7df;border-radius:10px;padding:14px 16px;font-size:13px;color:#1c1917;margin-bottom:20px;">
+                <div><strong>Courier:</strong> ${escapeHtml(params.courierName)}</div>
+                <div style="margin-top:4px;"><strong>Tracking Number:</strong> ${escapeHtml(tracking)}</div>
+              </div>
+              <a href="https://contessacollection.com" target="_blank" rel="noreferrer" style="display:inline-block;background-color:#c6972c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">
+                Visit our store
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:600;color:#1c1917;">Items in this shipment</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${itemsHtml}</table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#faf8f5;border-top:1px solid #ece7df;font-size:12px;color:#78716c;">
+              If you have any questions, reply to this email or contact us at
+              <a href="mailto:help@contessacollection.com" style="color:#c6972c;text-decoration:none;font-weight:600;">help@contessacollection.com</a>.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const emailRecord = await db.emailLog.create({
+      data: {
+        customerId: order.customer.id,
+        templateId: emailTpl.id,
+        toEmail: order.customer.email,
+        subject,
+        status: "QUEUED",
+      },
+    });
+
+    if (env.EMAIL_API_KEY && env.EMAIL_FROM_ADDRESS) {
+      const emailRes = await sendEmailViaResend({
+        to: order.customer.email,
+        subject,
+        html,
+      });
+      await db.emailLog.update({
+        where: { id: emailRecord.id },
+        data: emailRes.ok
+          ? {
+              status: "SENT",
+              providerId: emailRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: emailRes.error ?? "Resend delivery failed",
+            },
+      });
+    }
+  }
+}

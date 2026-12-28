@@ -169,7 +169,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const router = useRouter();
   const { toast } = useToast();
 
-  const [status, setStatus] = React.useState(order.status);
+  const status = order.status;
   const [isUrgent, setIsUrgent] = React.useState(order.isUrgent);
   const [expectedDeliveryDate, setExpectedDeliveryDate] = React.useState(
     order.expectedDeliveryDate ? order.expectedDeliveryDate.slice(0, 10) : ""
@@ -204,7 +204,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [draftShipping, setDraftShipping] = React.useState(
     String(order.shippingFee)
   );
-  const [updatingStatus, setUpdatingStatus] = React.useState(false);
   const [generatingInvoice, setGeneratingInvoice] = React.useState(false);
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
@@ -386,36 +385,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     Number((editTotal - order.paidAmount).toFixed(2))
   );
 
-  async function handleStatusChange(nextStatus: string) {
-    setStatus(nextStatus);
-    setUpdatingStatus(true);
-    try {
-      const res = await fetch(`/api/orders/${order.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        toast({
-          tone: "error",
-          title: "Status Update Failed",
-          description: data.error ?? "Unable to update status.",
-        });
-        setStatus(order.status);
-        return;
-      }
-      toast({
-        tone: "success",
-        title: "Order Status Updated",
-        description: `${order.orderNumber} is now ${nextStatus}.`,
-      });
-      router.refresh();
-    } finally {
-      setUpdatingStatus(false);
-    }
-  }
-
   async function handleGenerateInvoice() {
     setGeneratingInvoice(true);
     try {
@@ -528,24 +497,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 xl:justify-end">
-            <Select
-              aria-label="Update order status"
-              value={status}
-              disabled={updatingStatus}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              wrapperClassName="w-32 shrink-0"
-              className="h-8 min-h-8 text-xs py-1 px-2.5"
-            >
-              <option value="PENDING">PENDING</option>
-              <option value="CONFIRMED">CONFIRMED</option>
-              <option value="PROCESSING">PROCESSING</option>
-              <option value="TAILORING">TAILORING</option>
-              <option value="READY_TO_SHIP">READY TO SHIP</option>
-              <option value="SHIPPED">SHIPPED</option>
-              <option value="DELIVERED">DELIVERED</option>
-              <option value="CANCELLED">CANCELLED</option>
-            </Select>
-
             {activeInvoice ? (
               <Button
                 type="button"

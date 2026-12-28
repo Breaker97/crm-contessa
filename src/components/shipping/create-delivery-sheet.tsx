@@ -42,8 +42,6 @@ export function CreateDeliverySheet({
   const [orderId, setOrderId] = React.useState(preselectedOrderId ?? "");
   const [courierName, setCourierName] = React.useState("Al Qimmah Express");
   const [trackingNumber, setTrackingNumber] = React.useState("");
-  const [status, setStatus] = React.useState("LABEL_CREATED");
-  const [shippingCost, setShippingCost] = React.useState("0");
   const [notes, setNotes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -71,8 +69,8 @@ export function CreateDeliverySheet({
           courierName,
           trackingNumber,
           awbUrl: "",
-          status,
-          shippingCost: Number(shippingCost || 0),
+          status: "IN_TRANSIT",
+          shippingCost: 0,
           notes,
         }),
       });
@@ -85,7 +83,7 @@ export function CreateDeliverySheet({
       toast({
         tone: "success",
         title: "Order Fulfilled",
-        description: `${courierName} tracking logged.`,
+        description: `${courierName} selected · Email & WhatsApp notification sent.`,
       });
       setTrackingNumber("");
       setNotes("");
@@ -141,73 +139,44 @@ export function CreateDeliverySheet({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ship-courier">Courier *</Label>
-                <Select
-                  id="ship-courier"
-                  value={courierName}
-                  onChange={(e) => setCourierName(e.target.value)}
-                >
-                  <option value="Al Qimmah Express">Al Qimmah Express</option>
-                  <option value="DHL Express">DHL Express</option>
-                  <option value="Aramex">Aramex</option>
-                  <option value="Quiqup">Quiqup</option>
-                  <option value="Fetchr">Fetchr</option>
-                  <option value="SMSA Express">SMSA Express</option>
-                  <option value="In-House Driver">In-House Driver</option>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="ship-status">Status</Label>
-                <Select
-                  id="ship-status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="PENDING">Pending</option>
-                  <option value="LABEL_CREATED">Label Created</option>
-                  <option value="PICKED_UP">Picked Up</option>
-                  <option value="IN_TRANSIT">In Transit</option>
-                  <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-                  <option value="DELIVERED">Delivered</option>
-                </Select>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-courier">Courier *</Label>
+              <Select
+                id="ship-courier"
+                value={courierName}
+                onChange={(e) => setCourierName(e.target.value)}
+              >
+                <option value="Al Qimmah Express">Al Qimmah Express</option>
+                <option value="DHL Express">DHL Express</option>
+                <option value="Aramex">Aramex</option>
+                <option value="In-House Driver">In-House Driver</option>
+              </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ship-trk">Tracking Number</Label>
-                <Input
-                  id="ship-trk"
-                  placeholder="Enter tracking number"
-                  value={trackingNumber}
-                  onChange={(e) => setTrackingNumber(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ship-cost">Courier Cost (AED)</Label>
-                <Input
-                  id="ship-cost"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={shippingCost}
-                  onChange={(e) => setShippingCost(e.target.value)}
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ship-trk">Tracking Number</Label>
+              <Input
+                id="ship-trk"
+                placeholder="Enter tracking number"
+                value={trackingNumber}
+                onChange={(e) => setTrackingNumber(e.target.value)}
+              />
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="ship-notes">Fulfillment Notes</Label>
               <Input
                 id="ship-notes"
-                placeholder="Same-day Dubai courier, fragile packaging"
+                placeholder="Optional note (e.g. Same-day Dubai courier)"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
+
+            <p className="rounded-xl border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+              Customer will automatically receive an Email and WhatsApp update
+              that their order is on the way.
+            </p>
           </div>
 
           <SheetFooter>

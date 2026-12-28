@@ -328,9 +328,6 @@ export function OrdersWorkspace({
               <option value="DRAFT">Drafts (Unpaid Links)</option>
               <option value="PENDING">Pending</option>
               <option value="CONFIRMED">Confirmed</option>
-              <option value="PROCESSING">Processing</option>
-              <option value="TAILORING">Tailoring</option>
-              <option value="READY_TO_SHIP">Ready to Ship</option>
               <option value="SHIPPED">Shipped</option>
               <option value="DELIVERED">Delivered</option>
               <option value="CANCELLED">Cancelled</option>
@@ -349,9 +346,7 @@ export function OrdersWorkspace({
               <option value="all">All Sources</option>
               <option value="WHATSAPP">WhatsApp</option>
               <option value="INSTAGRAM">Instagram</option>
-              <option value="DIRECT">Direct</option>
-              <option value="WEBSITE">Website</option>
-              <option value="POPUP_EVENT">Pop-up Event</option>
+              <option value="DIRECT">Other</option>
             </Select>
           </div>
         </FilterSheet>
@@ -370,9 +365,6 @@ export function OrdersWorkspace({
             <option value="DRAFT">Drafts (Unpaid Links)</option>
             <option value="PENDING">Pending</option>
             <option value="CONFIRMED">Confirmed</option>
-            <option value="PROCESSING">Processing</option>
-            <option value="TAILORING">Tailoring</option>
-            <option value="READY_TO_SHIP">Ready to Ship</option>
             <option value="SHIPPED">Shipped</option>
             <option value="DELIVERED">Delivered</option>
             <option value="CANCELLED">Cancelled</option>
@@ -390,9 +382,7 @@ export function OrdersWorkspace({
             <option value="all">All Sources</option>
             <option value="WHATSAPP">WhatsApp</option>
             <option value="INSTAGRAM">Instagram</option>
-            <option value="DIRECT">Direct</option>
-            <option value="WEBSITE">Website</option>
-            <option value="POPUP_EVENT">Pop-up Event</option>
+            <option value="DIRECT">Other</option>
           </Select>
         </div>
       </div>

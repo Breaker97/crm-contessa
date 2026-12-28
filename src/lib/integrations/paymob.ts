@@ -133,7 +133,7 @@ export async function createPaymobIntention(params: {
         extras: {
           merchant_order_id: params.orderNumber,
         },
-        special_reference: params.orderNumber,
+        special_reference: `${params.orderNumber}-${Date.now()}`,
         notification_url: params.notificationUrl,
         redirection_url: params.redirectionUrl,
       }),
@@ -146,14 +146,28 @@ export async function createPaymobIntention(params: {
       client_secret?: string;
       detail?: string;
       message?: string;
+      [key: string]: unknown;
     };
 
     if (!res.ok || !data.client_secret) {
+      let fieldError: string | undefined;
+      for (const [k, v] of Object.entries(data)) {
+        if (k === "detail" || k === "message") continue;
+        if (Array.isArray(v) && typeof v[0] === "string") {
+          fieldError = `${k}: ${v[0]}`;
+          break;
+        }
+        if (typeof v === "string") {
+          fieldError = `${k}: ${v}`;
+          break;
+        }
+      }
       return {
         ok: false,
         error:
           data.detail ??
           data.message ??
+          fieldError ??
           `Paymob Intention API error (${res.status})`,
       };
     }

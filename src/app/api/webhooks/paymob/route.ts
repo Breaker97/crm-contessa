@@ -38,11 +38,15 @@ export async function POST(request: NextRequest) {
   const claims = (obj?.payment_key_claims ?? {}) as Record<string, unknown>;
   const extra = (claims.extra ?? {}) as Record<string, unknown>;
 
-  const merchantOrderNumber =
+  const rawMerchantOrderNumber =
     (typeof orderObj.merchant_order_id === "string" &&
       orderObj.merchant_order_id) ||
     (typeof extra.merchant_order_id === "string" && extra.merchant_order_id) ||
     null;
+
+  const merchantOrderNumber = rawMerchantOrderNumber
+    ? rawMerchantOrderNumber.replace(/-\d{10,}$/, "")
+    : null;
 
   if (!merchantOrderNumber) {
     return NextResponse.json({ ok: true, ignored: "Missing order reference" });
