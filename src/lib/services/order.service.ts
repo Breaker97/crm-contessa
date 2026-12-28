@@ -227,6 +227,8 @@ export async function getOrderById(id: string) {
       courierName: d.courierName,
       trackingNumber: d.trackingNumber,
       status: d.status,
+      dispatchedAt: d.dispatchedAt?.toISOString() ?? null,
+      createdAt: d.createdAt.toISOString(),
     })),
     invoices: order.invoices.map((inv) => ({
       id: inv.id,

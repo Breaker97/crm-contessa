@@ -82,6 +82,7 @@ export interface OrderDetailData {
   expectedDeliveryDate: string | null;
   customLabel: string | null;
   orderedAt: string;
+  updatedAt?: string;
   customer: {
     id: string;
     customerCode: string | null;
@@ -122,6 +123,14 @@ export interface OrderDetailData {
     totalAmount: number;
     currency: string;
     issuedAt: string;
+  }[];
+  deliveries?: {
+    id: string;
+    courierName: string;
+    trackingNumber: string | null;
+    status: string;
+    dispatchedAt: string | null;
+    createdAt: string;
   }[];
   timeline?: {
     id: string;
@@ -633,6 +642,47 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               </Badge>
             )}
             <Badge variant="secondary">{order.source}</Badge>
+            {(() => {
+              const latestDelivery = order.deliveries?.[0] ?? null;
+              const isFulfilled =
+                order.status === "SHIPPED" ||
+                order.status === "DELIVERED" ||
+                Boolean(latestDelivery);
+              if (!isFulfilled) return null;
+              const fulfilledAt =
+                latestDelivery?.dispatchedAt ??
+                latestDelivery?.createdAt ??
+                order.updatedAt ??
+                order.orderedAt;
+              const fulfilledTime = new Date(fulfilledAt).toLocaleTimeString(
+                "en-GB",
+                {
+                  timeZone: "Asia/Dubai",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: true,
+                }
+              );
+              return (
+                <Badge variant="success" className="gap-1.5 font-normal">
+                  <PackageCheck className="size-3 shrink-0" />
+                  <span className="font-medium">
+                    Fulfilled
+                    {latestDelivery?.courierName
+                      ? ` · ${latestDelivery.courierName}`
+                      : ""}
+                  </span>
+                  {latestDelivery?.trackingNumber && (
+                    <span className="font-mono text-[11px]">
+                      · #{latestDelivery.trackingNumber}
+                    </span>
+                  )}
+                  <span className="opacity-80">
+                    · {formatDubaiDate(fulfilledAt)}, {fulfilledTime}
+                  </span>
+                </Badge>
+              );
+            })()}
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 xl:justify-end">
@@ -692,16 +742,23 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 </span>
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 min-h-8 px-2.5 text-xs gap-1.5 border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent"
-              onClick={() => setShipOpen(true)}
-            >
-              <PackageCheck className="size-3.5 text-brand-gold-deep" />
-              <span>Fulfill</span>
-            </Button>
+            {!(
+              order.status === "SHIPPED" ||
+              order.status === "DELIVERED" ||
+              order.status === "CANCELLED" ||
+              (order.deliveries && order.deliveries.length > 0)
+            ) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 min-h-8 px-2.5 text-xs gap-1.5 border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent"
+                onClick={() => setShipOpen(true)}
+              >
+                <PackageCheck className="size-3.5 text-brand-gold-deep" />
+                <span>Fulfill</span>
+              </Button>
+            )}
             {order.status !== "CANCELLED" && (
               <Button
                 type="button"
