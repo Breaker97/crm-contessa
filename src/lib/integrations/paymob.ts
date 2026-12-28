@@ -68,6 +68,43 @@ export async function createPaymobIntention(params: {
 
   const paymentMethods = parseIntegrationIds(env.PAYMOB_INTEGRATION_IDS);
 
+  const rawItems = params.items
+    .map((it) => ({
+      name: it.name.slice(0, 100),
+      amount: Math.max(0, Math.round(it.amountAed * 100)),
+      quantity: Math.max(1, Math.round(it.quantity)),
+    }))
+    .filter((it) => it.amount > 0);
+
+  const itemsSum = rawItems.reduce(
+    (sum, it) => sum + it.amount * it.quantity,
+    0
+  );
+
+  // Paymob Intention API requires sum(item.amount * item.quantity) === amount.
+  const paymobItems =
+    rawItems.length > 0 && itemsSum === amountCents
+      ? rawItems
+      : rawItems.length > 0 && itemsSum < amountCents
+        ? [
+            ...rawItems,
+            {
+              name: "UAE VAT (5%) & Shipping",
+              amount: amountCents - itemsSum,
+              quantity: 1,
+            },
+          ]
+        : [
+            {
+              name: `Contessa Collection Order ${params.orderNumber}`.slice(
+                0,
+                100
+              ),
+              amount: amountCents,
+              quantity: 1,
+            },
+          ];
+
   try {
     const res = await fetch(`${baseUrl}/v1/intention/`, {
       method: "POST",
@@ -79,11 +116,7 @@ export async function createPaymobIntention(params: {
         amount: amountCents,
         currency: "AED",
         payment_methods: paymentMethods,
-        items: params.items.map((it) => ({
-          name: it.name.slice(0, 100),
-          amount: Math.max(0, Math.round(it.amountAed * 100)),
-          quantity: Math.max(1, it.quantity),
-        })),
+        items: paymobItems,
         billing_data: {
           first_name: firstName,
           last_name: lastName,
