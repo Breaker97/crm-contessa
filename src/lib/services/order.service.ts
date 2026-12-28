@@ -631,12 +631,6 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
         expectedDeliveryDate: createdOrder.expectedDeliveryDate,
       }).catch(() => {});
     }
-
-    try {
-      await dispatchOrderCreatedNotifications(createdOrder);
-    } catch {
-      // Non-blocking: order creation succeeds even if notification provider fails
-    }
   }
 
   return createdOrder;

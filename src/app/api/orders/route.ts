@@ -1,10 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { getEnv } from "@/lib/env";
 import { createPaymobIntention } from "@/lib/integrations/paymob";
 import { orderCreateSchema } from "@/lib/validation/order";
 import { createOrder, listOrders } from "@/lib/services/order.service";
 import { recordAuditLog } from "@/lib/services/audit.service";
+import { dispatchOrderCreatedNotifications } from "@/lib/services/communications.service";
 
 export async function GET(request: Request) {
   const session = await getAdminSession();
@@ -116,6 +117,16 @@ export async function POST(request: NextRequest) {
         paymobLinkCreated: Boolean(paymobCheckoutUrl),
       },
     });
+
+    if (created.status !== "DRAFT") {
+      after(async () => {
+        try {
+          await dispatchOrderCreatedNotifications(created);
+        } catch {
+          // Non-blocking: order creation succeeds even if notification provider fails
+        }
+      });
+    }
 
     return NextResponse.json(
       {

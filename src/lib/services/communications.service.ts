@@ -244,9 +244,9 @@ function buildOrderConfirmationEmailHtml(params: {
 
           <tr>
             <td style="padding:8px 32px 24px 32px;">
-              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Thank you for your purchase!</h1>
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Thank you for your purchase, ${escapeHtml(params.customerName)}!</h1>
               <p style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:#57534e;">
-                We&rsquo;re getting your order ready at our Ajman atelier. We will notify you as soon as it has been dispatched.
+                We&rsquo;re getting your order ready to be shipped. We will notify you when it has been sent.
               </p>
               <a href="https://contessacollection.com" target="_blank" rel="noreferrer" style="display:inline-block;background-color:#c6972c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">
                 Visit our store
@@ -734,11 +734,17 @@ export async function dispatchOrderCreatedNotifications(order: {
     });
 
     if (isWhatsAppGatewayConfigured()) {
+      const waTotalPlain = Number(order.totalAmount).toFixed(2);
       const waRes = await sendWhatsAppTemplateViaGateway({
         toPhone,
         templateName: env.WHATSAPP_ORDER_CREATED_TEMPLATE_NAME || waTpl.key,
         languageCode: waTpl.language || "en",
-        bodyParams: [vars.name, vars.orderNumber, vars.itemsSummary, vars.total],
+        bodyParams: [
+          vars.name,
+          vars.orderNumber,
+          vars.itemsSummary,
+          waTotalPlain,
+        ],
       });
       await db.whatsAppMessage.update({
         where: { id: waRecord.id },

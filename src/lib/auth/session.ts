@@ -58,6 +58,17 @@ export async function verifySessionToken(
   }
 }
 
+export function isFaizanAdmin(
+  session: AdminSessionPayload | null | undefined
+): boolean {
+  if (!session) return false;
+  return (
+    session.sub === "admin_1" ||
+    session.email.toLowerCase() === "faizanansari400@gmail.com" ||
+    session.name.toLowerCase().includes("faizan")
+  );
+}
+
 export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;

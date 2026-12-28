@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireAdminSession } from "@/lib/auth/session";
+import { isFaizanAdmin, requireAdminSession } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/app-shell";
 
 async function AuthenticatedShell({
@@ -10,7 +10,11 @@ async function AuthenticatedShell({
   const session = await requireAdminSession();
 
   return (
-    <AppShell adminName={session.name} adminEmail={session.email}>
+    <AppShell
+      adminName={session.name}
+      adminEmail={session.email}
+      isFaizan={isFaizanAdmin(session)}
+    >
       {children}
     </AppShell>
   );

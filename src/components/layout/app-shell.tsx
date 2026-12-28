@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  ShieldCheck,
 } from "lucide-react";
 import { MAIN_NAVIGATION } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -26,10 +27,16 @@ import { BrandLogo } from "@/components/crm/brand-logo";
 interface AppShellProps {
   adminName: string;
   adminEmail: string;
+  isFaizan?: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ adminName, adminEmail, children }: AppShellProps) {
+export function AppShell({
+  adminName,
+  adminEmail,
+  isFaizan = false,
+  children,
+}: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
@@ -103,12 +110,38 @@ export function AppShell({ adminName, adminEmail, children }: AppShellProps) {
 
   const coreNav = MAIN_NAVIGATION.filter((item) => item.group === "core");
   const opsNav = MAIN_NAVIGATION.filter((item) => item.group === "operations");
-  const insightsNav = MAIN_NAVIGATION.filter(
-    (item) => item.group === "insights"
-  );
-  const mobileMoreNav = MAIN_NAVIGATION.filter(
-    (item) => !["dashboard", "orders", "customers"].includes(item.id)
-  );
+  const insightsNav = [
+    ...MAIN_NAVIGATION.filter((item) => item.group === "insights"),
+    ...(isFaizan
+      ? [
+          {
+            id: "admin-logs",
+            label: "Admin Logs",
+            shortLabel: "Logs",
+            href: "/admin-logs",
+            icon: ShieldCheck,
+            group: "insights" as const,
+          },
+        ]
+      : []),
+  ];
+  const mobileMoreNav = [
+    ...MAIN_NAVIGATION.filter(
+      (item) => !["dashboard", "orders", "customers"].includes(item.id)
+    ),
+    ...(isFaizan
+      ? [
+          {
+            id: "admin-logs",
+            label: "Admin Logs",
+            shortLabel: "Logs",
+            href: "/admin-logs",
+            icon: ShieldCheck,
+            group: "insights" as const,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex min-h-dvh w-full bg-background text-foreground">

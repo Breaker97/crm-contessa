@@ -7,6 +7,7 @@ import {
   verifyOtpChallengeToken,
 } from "@/lib/auth/admin-directory";
 import { setAdminSessionCookie } from "@/lib/auth/session";
+import { recordAuditLog } from "@/lib/services/audit.service";
 import { sendEmailViaResend } from "@/lib/integrations/resend";
 import {
   isWhatsAppGatewayConfigured,
@@ -269,6 +270,19 @@ export async function POST(request: NextRequest) {
       }
 
       verifyFailureHistory.delete(clientIp);
+
+      await recordAuditLog({
+        action: "auth.otp_login",
+        entity: "AdminSession",
+        entityId: verified.adminId,
+        ipAddress: clientIp,
+        metadata: {
+          authorId: verified.adminId,
+          authorName: verified.name,
+          authorEmail: verified.email,
+          method: "OTP",
+        },
+      });
 
       await setAdminSessionCookie({
         sub: verified.adminId,

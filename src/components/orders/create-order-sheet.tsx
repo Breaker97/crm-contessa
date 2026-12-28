@@ -16,6 +16,7 @@ import {
   MapPin,
   MessageSquare,
   Plus,
+  ReceiptText,
   Scissors,
   Search,
   Shirt,
@@ -156,7 +157,7 @@ export function CreateOrderSheet({
   const [source, setSource] = React.useState("WHATSAPP");
   const [discountType, setDiscountType] = React.useState<"AED" | "PERCENT">("AED");
   const [discountValue, setDiscountValue] = React.useState("0");
-  const [shippingOption, setShippingOption] = React.useState("0");
+  const [shippingOption, setShippingOption] = React.useState("30");
   const [customShippingFee, setCustomShippingFee] = React.useState("");
   const includeVat = true; // Mandatory 5% UAE VAT
   const [isUrgent, setIsUrgent] = React.useState(false);
@@ -646,19 +647,27 @@ export function CreateOrderSheet({
                           <span className="text-xs font-semibold text-muted-foreground">
                             Item #{idx + 1}
                           </span>
-                          {items.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setItems((prev) =>
-                                  prev.filter((_, i) => i !== idx)
-                                )
-                              }
-                              className="text-muted-foreground hover:text-destructive cursor-pointer"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          )}
+                          <div className="flex items-center gap-3">
+                            {item.skuSnapshot && (
+                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                {item.skuSnapshot}
+                              </span>
+                            )}
+                            {items.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setItems((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-medium text-destructive hover:underline cursor-pointer"
+                              >
+                                <Trash2 className="size-3.5" />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {products.length > 0 && (
@@ -667,7 +676,7 @@ export function CreateOrderSheet({
                               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                               <Input
                                 placeholder="Search by model # (e.g. 419, 330) or name..."
-                                className="pl-9"
+                                className="pl-9 rounded-lg h-10 bg-card"
                                 value={item.searchQuery}
                                 onFocus={() =>
                                   setItems((prev) =>
@@ -696,30 +705,45 @@ export function CreateOrderSheet({
                             </div>
 
                             {item.productId && (
-                              <div className="flex items-center gap-3 rounded-xl border border-brand-gold/30 bg-accent/40 p-2">
-                                {item.imageUrl ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={item.imageUrl}
-                                    alt={item.titleSnapshot}
-                                    className="size-12 rounded-lg object-cover border border-border shrink-0"
-                                  />
-                                ) : (
-                                  <div className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground shrink-0">
-                                    <Shirt className="size-5" />
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border bg-card p-2.5">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  {item.imageUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={item.imageUrl}
+                                      alt={item.titleSnapshot}
+                                      className="size-12 rounded-md object-cover border border-border shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="flex size-12 items-center justify-center rounded-md bg-secondary text-muted-foreground shrink-0">
+                                      <Shirt className="size-5" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-foreground truncate">
+                                      {item.titleSnapshot}
+                                    </p>
+                                    <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                                      {formatAED(item.unitPrice)}
+                                    </p>
                                   </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-semibold text-foreground truncate">
-                                    {item.titleSnapshot}
-                                  </p>
-                                  <p className="font-mono text-[11px] text-muted-foreground">
-                                    {formatAED(item.unitPrice)}
-                                    {item.skuSnapshot
-                                      ? ` · ${item.skuSnapshot}`
-                                      : ""}
-                                  </p>
                                 </div>
+                                {prod && prod.variants.length > 1 && (
+                                  <Select
+                                    aria-label="Select size and price variant"
+                                    className="rounded-lg h-9 sm:w-44 shrink-0"
+                                    value={item.variantId}
+                                    onChange={(e) =>
+                                      handleSelectVariant(idx, e.target.value)
+                                    }
+                                  >
+                                    {prod.variants.map((v) => (
+                                      <option key={v.id} value={v.id}>
+                                        {v.title} — {formatAED(v.price)}
+                                      </option>
+                                    ))}
+                                  </Select>
+                                )}
                               </div>
                             )}
 
@@ -795,19 +819,25 @@ export function CreateOrderSheet({
                           </div>
                         )}
 
-                        {prod && prod.variants.length > 1 && (
-                          <Select
-                            value={item.variantId}
-                            onChange={(e) =>
-                              handleSelectVariant(idx, e.target.value)
-                            }
-                          >
-                            {prod.variants.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.title} — {formatAED(v.price)}
-                              </option>
-                            ))}
-                          </Select>
+                        {!item.productId && prod && prod.variants.length > 1 && (
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-muted-foreground">
+                              Variant / Size Option
+                            </label>
+                            <Select
+                              className="rounded-lg h-10"
+                              value={item.variantId}
+                              onChange={(e) =>
+                                handleSelectVariant(idx, e.target.value)
+                              }
+                            >
+                              {prod.variants.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.title} — {formatAED(v.price)}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         )}
 
                         <div className="space-y-1">
@@ -816,6 +846,7 @@ export function CreateOrderSheet({
                           </label>
                           <Input
                             required
+                            className="rounded-xl h-10"
                             placeholder="Garment / Item Title *"
                             value={item.titleSnapshot}
                             onChange={(e) =>
@@ -830,12 +861,13 @@ export function CreateOrderSheet({
                           />
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-muted-foreground">
                               Size
                             </label>
                             <Input
+                              className="rounded-xl h-10"
                               placeholder="Size"
                               value={item.sizeSnapshot}
                               onChange={(e) =>
@@ -851,9 +883,10 @@ export function CreateOrderSheet({
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-muted-foreground">
-                              Color
+                              Colour
                             </label>
                             <Input
+                              className="rounded-xl h-10"
                               placeholder="Colour"
                               value={item.colorSnapshot}
                               onChange={(e) =>
@@ -874,6 +907,7 @@ export function CreateOrderSheet({
                             <Input
                               type="number"
                               min="1"
+                              className="rounded-xl h-10"
                               placeholder="Qty"
                               value={item.quantity}
                               onChange={(e) =>
@@ -901,6 +935,7 @@ export function CreateOrderSheet({
                               type="number"
                               min="0"
                               step="0.01"
+                              className="rounded-xl h-10"
                               placeholder="AED"
                               value={item.unitPrice}
                               onChange={(e) =>
@@ -1042,17 +1077,17 @@ export function CreateOrderSheet({
                   )}
 
                   {/* Discount & Shipping Controls */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2 border-t border-border">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-3 border-t border-border">
                     <div className="space-y-1.5">
                       <Label htmlFor="ord-disc">Discount</Label>
-                      <div className="flex gap-1.5">
+                      <div className="grid grid-cols-[88px_1fr] gap-2">
                         <Select
                           aria-label="Discount Type"
                           value={discountType}
                           onChange={(e) =>
                             setDiscountType(e.target.value as "AED" | "PERCENT")
                           }
-                          className="w-24 shrink-0"
+                          className="rounded-xl h-10"
                         >
                           <option value="AED">AED</option>
                           <option value="PERCENT">%</option>
@@ -1063,6 +1098,7 @@ export function CreateOrderSheet({
                           min="0"
                           max={discountType === "PERCENT" ? "100" : undefined}
                           step="0.01"
+                          className="rounded-xl h-10"
                           value={discountValue}
                           onChange={(e) => setDiscountValue(e.target.value)}
                         />
@@ -1077,12 +1113,13 @@ export function CreateOrderSheet({
                       <Label htmlFor="ord-ship">Shipping</Label>
                       <Select
                         id="ord-ship"
+                        className="rounded-lg h-10"
                         value={shippingOption}
                         onChange={(e) => setShippingOption(e.target.value)}
                       >
-                        <option value="0">Free (AED 0)</option>
-                        <option value="30">AED 30</option>
-                        <option value="50">AED 50</option>
+                        <option value="30">AED 30 — Standard UAE Courier</option>
+                        <option value="0">AED 0 — Free / Boutique Pickup</option>
+                        <option value="50">AED 50 — Same-Day Express</option>
                         <option value="CUSTOM">Custom Price</option>
                       </Select>
                       {shippingOption === "CUSTOM" && (
@@ -1090,6 +1127,7 @@ export function CreateOrderSheet({
                           type="number"
                           min="0"
                           step="0.01"
+                          className="rounded-lg h-10 mt-1.5"
                           placeholder="Enter shipping AED"
                           value={customShippingFee}
                           onChange={(e) => setCustomShippingFee(e.target.value)}
@@ -1170,6 +1208,7 @@ export function CreateOrderSheet({
                         id="co-phone"
                         type="tel"
                         required
+                        className="rounded-xl h-10"
                         placeholder="+971 50 123 4567"
                         value={lookupPhone}
                         onChange={(e) => setLookupPhone(e.target.value)}
@@ -1180,6 +1219,7 @@ export function CreateOrderSheet({
                       <Input
                         id="co-email"
                         type="email"
+                        className="rounded-xl h-10"
                         placeholder="customer@example.com"
                         value={lookupEmail}
                         onChange={(e) => setLookupEmail(e.target.value)}
@@ -1193,6 +1233,7 @@ export function CreateOrderSheet({
                       <Input
                         id="co-name"
                         required
+                        className="rounded-xl h-10"
                         placeholder="e.g. Mariam Al Maktoum"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
@@ -1203,6 +1244,7 @@ export function CreateOrderSheet({
                       <Input
                         id="co-sec-phone"
                         type="tel"
+                        className="rounded-xl h-10"
                         placeholder="Optional secondary number"
                         value={secondaryPhone}
                         onChange={(e) => setSecondaryPhone(e.target.value)}
@@ -1234,6 +1276,7 @@ export function CreateOrderSheet({
                     savedAddresses.length > 0 &&
                     !addingNewAddress ? (
                       <Select
+                        className="rounded-xl h-10"
                         value={shippingAddressId}
                         onChange={(e) => setShippingAddressId(e.target.value)}
                       >
@@ -1246,6 +1289,7 @@ export function CreateOrderSheet({
                     ) : (
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <Select
+                          className="rounded-xl h-10"
                           value={addrEmirate}
                           onChange={(e) => setAddrEmirate(e.target.value)}
                         >
@@ -1259,18 +1303,19 @@ export function CreateOrderSheet({
                           <option value="GCC">GCC International</option>
                         </Select>
                         <Input
+                          className="rounded-xl h-10"
                           placeholder="Label (Home / Office)"
                           value={addrLabel}
                           onChange={(e) => setAddrLabel(e.target.value)}
                         />
                         <Input
-                          className="sm:col-span-2"
+                          className="sm:col-span-2 rounded-xl h-10"
                           placeholder="Full Street / Villa / Building Address"
                           value={addrStreet}
                           onChange={(e) => setAddrStreet(e.target.value)}
                         />
                         <Input
-                          className="sm:col-span-2"
+                          className="sm:col-span-2 rounded-xl h-10"
                           placeholder="Delivery instructions (optional)"
                           value={addrInstructions}
                           onChange={(e) => setAddrInstructions(e.target.value)}
@@ -1292,7 +1337,7 @@ export function CreateOrderSheet({
                   <div className="space-y-3">
                     <div className="space-y-1.5">
                       <Label>Order Source</Label>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="grid grid-cols-3 gap-2">
                         {ORDER_SOURCE_OPTIONS.map((opt) => {
                           const Icon = opt.icon;
                           const active = source === opt.value;
@@ -1301,14 +1346,14 @@ export function CreateOrderSheet({
                               key={opt.value}
                               type="button"
                               onClick={() => setSource(opt.value)}
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                              className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                                 active
-                                  ? "border-brand-gold-deep bg-accent text-foreground"
+                                  ? "border-brand-gold-deep bg-accent text-foreground shadow-2xs"
                                   : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
                               }`}
                             >
-                              <Icon className="size-3.5 text-brand-gold-deep" />
-                              <span>{opt.label}</span>
+                              <Icon className="size-3.5 text-brand-gold-deep shrink-0" />
+                              <span className="truncate">{opt.label}</span>
                             </button>
                           );
                         })}
@@ -1325,7 +1370,7 @@ export function CreateOrderSheet({
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                         {DELIVERY_PRESETS.map((opt) => {
                           const active = deliveryPreset === opt.value;
                           return (
@@ -1333,9 +1378,9 @@ export function CreateOrderSheet({
                               key={opt.value}
                               type="button"
                               onClick={() => selectDeliveryPreset(opt.value)}
-                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                              className={`inline-flex h-8 items-center justify-center rounded-lg border px-2 text-xs font-medium transition-colors cursor-pointer ${
                                 active
-                                  ? "border-brand-gold-deep bg-accent text-foreground"
+                                  ? "border-brand-gold-deep bg-accent text-foreground shadow-2xs"
                                   : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
                               }`}
                             >
@@ -1360,14 +1405,14 @@ export function CreateOrderSheet({
                     </p>
                   )}
 
-                  <label className="flex items-center gap-2.5 rounded-lg border border-rose-200/70 bg-rose-50/40 px-3 py-2 text-xs font-medium cursor-pointer">
+                  <label className="flex items-center gap-2.5 rounded-lg border border-[#B91C1C]/25 bg-[#FEF2F2] px-3 py-2.5 text-xs font-medium cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isUrgent}
                       onChange={(e) => setIsUrgent(e.target.checked)}
-                      className="size-4 accent-rose-600"
+                      className="size-4 accent-[#B91C1C]"
                     />
-                    <span className="text-rose-700">
+                    <span className="text-[#991B1B]">
                       Mark as URGENT Piece (Priority badge on Dashboard &amp;
                       Orders)
                     </span>
@@ -1392,9 +1437,9 @@ export function CreateOrderSheet({
                             onClick={() =>
                               setCustomLabel(active ? "" : preset.value)
                             }
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                               active
-                                ? "border-brand-gold-deep bg-accent text-foreground"
+                                ? "border-brand-gold-deep bg-accent text-foreground shadow-2xs"
                                 : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
                             }`}
                           >
@@ -1406,6 +1451,7 @@ export function CreateOrderSheet({
                     </div>
                     <Input
                       id="ord-label"
+                      className="rounded-xl h-10"
                       placeholder="Or type a custom label..."
                       value={customLabel}
                       onChange={(e) => setCustomLabel(e.target.value)}
@@ -1430,21 +1476,39 @@ export function CreateOrderSheet({
             </div>
           </div>
 
-          <SheetFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving
-                ? "Creating..."
-                : paymentOption === "PAYMENT_LINK"
-                  ? `Create Draft & Paymob Link · ${formatAED(total)}`
-                  : `Create Order · ${formatAED(total)}`}
-            </Button>
+          <SheetFooter className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
+              <ReceiptText className="size-4 shrink-0" />
+              <span>
+                {items.length} {items.length === 1 ? "item" : "items"} ·{" "}
+                {paymentOption === "PAYMENT_LINK"
+                  ? "Paymob Draft"
+                  : "Cash on Delivery"}
+                {deliveryPreset
+                  ? ` · Est. ${deliveryPreset === "CUSTOM" ? "Custom Date" : `${deliveryPreset} Days`}`
+                  : ""}
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={saving}
+                className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+              >
+                {saving
+                  ? "Creating..."
+                  : paymentOption === "PAYMENT_LINK"
+                    ? `Create Draft & Paymob Link · ${formatAED(total)}`
+                    : `Create Order · ${formatAED(total)}`}
+              </Button>
+            </div>
           </SheetFooter>
         </form>
         )}
