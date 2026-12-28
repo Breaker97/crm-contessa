@@ -303,10 +303,16 @@ export async function getOrderById(id: string) {
 
       for (const log of auditLogs) {
         const meta = (log.metadata ?? {}) as Record<string, unknown>;
+        const byUser =
+          typeof meta.authorName === "string" && meta.authorName
+            ? ` · by ${meta.authorName}`
+            : typeof meta.author === "string" && meta.author
+              ? ` · by ${meta.author}`
+              : "";
         if (log.action === "order.paymob_link_created") {
           events.push({
             id: `aud-${log.id}`,
-            title: `Paymob payment link created`,
+            title: `Paymob payment link created${byUser}`,
             detail:
               typeof meta.amountAed === "number"
                 ? `Amount: AED ${meta.amountAed.toFixed(2)}`
@@ -321,7 +327,7 @@ export async function getOrderById(id: string) {
         } else if (log.action === "order.items_updated") {
           events.push({
             id: `aud-${log.id}`,
-            title: "Order items & pricing updated",
+            title: `Order items & pricing updated${byUser}`,
             detail:
               typeof meta.totalAmount === "number"
                 ? `New Total: AED ${meta.totalAmount.toFixed(2)}`
@@ -332,7 +338,7 @@ export async function getOrderById(id: string) {
         } else if (log.action === "order.details_updated") {
           events.push({
             id: `aud-${log.id}`,
-            title: "Priority, delivery date or label updated",
+            title: `Priority, delivery date or label updated${byUser}`,
             detail: meta.customLabel
               ? `Label: ${String(meta.customLabel)}`
               : undefined,
@@ -342,7 +348,7 @@ export async function getOrderById(id: string) {
         } else if (log.action === "order.status_updated") {
           events.push({
             id: `aud-${log.id}`,
-            title: `Order status changed to ${String(meta.status ?? "")}`,
+            title: `Order status changed to ${String(meta.status ?? "")}${byUser}`,
             tone: "default",
             at: log.createdAt.toISOString(),
           });
@@ -371,7 +377,7 @@ export async function getOrderById(id: string) {
 
           events.push({
             id: `aud-${log.id}`,
-            title: noteText ?? `Attachment added: ${fileName ?? "File"}`,
+            title: `${noteText ?? `Attachment added: ${fileName ?? "File"}`}${byUser}`,
             detail: noteText && fileName ? `Attachment: ${fileName}` : undefined,
             attachmentUrl,
             attachmentName: fileName,

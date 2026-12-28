@@ -74,6 +74,7 @@ export async function PATCH(
         status: updated.status,
         totalAmount: Number(updated.totalAmount),
         customLabel: updated.customLabel,
+        authorName: session.name,
       },
     });
 

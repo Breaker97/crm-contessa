@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Banknote,
+  CheckCircle2,
+  CircleDot,
   Clock,
   Copy,
   CreditCard,
@@ -20,6 +23,7 @@ import {
   Paperclip,
   Plus,
   Printer,
+  RotateCcw,
   Scissors,
   Search,
   Send,
@@ -56,6 +60,7 @@ import {
 } from "@/components/ui/dialog";
 import { RecordPaymentSheet } from "@/components/payments/record-payment-sheet";
 import { CreateDeliverySheet } from "@/components/shipping/create-delivery-sheet";
+import { CreateReturnExchangeSheet } from "@/components/returns/create-return-exchange-sheet";
 
 export interface OrderDetailData {
   id: string;
@@ -221,6 +226,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
   const [shipOpen, setShipOpen] = React.useState(false);
+  const [returnOpen, setReturnOpen] = React.useState(false);
   const [paymobDialogOpen, setPaymobDialogOpen] = React.useState(false);
   const [paymobCustomAmount, setPaymobCustomAmount] = React.useState(
     String(order.pendingAmount > 0 ? order.pendingAmount : order.totalAmount)
@@ -584,6 +590,27 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               {order.orderNumber}
             </h1>
             <StatusBadge status={mapStatus(status)} label={status} />
+            {order.paymentStatus === "PAID" ? (
+              <Badge variant="success" className="gap-1">
+                <CheckCircle2 className="size-3" />
+                <span>Paid</span>
+              </Badge>
+            ) : order.paymentStatus === "PARTIALLY_PAID" ? (
+              <Badge variant="warning" className="gap-1">
+                <CircleDot className="size-3" />
+                <span>Partially Paid</span>
+              </Badge>
+            ) : status === "DRAFT" ? (
+              <Badge variant="warning" className="gap-1">
+                <Clock className="size-3" />
+                <span>Payment Pending</span>
+              </Badge>
+            ) : (
+              <Badge variant="secondary" className="gap-1">
+                <Banknote className="size-3 text-brand-gold-deep" />
+                <span>Cash on Delivery</span>
+              </Badge>
+            )}
             {isUrgent && (
               <Badge variant="danger" className="gap-1">
                 <Flame className="size-3" />
@@ -675,6 +702,18 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               <PackageCheck className="size-3.5 text-brand-gold-deep" />
               <span>Fulfill</span>
             </Button>
+            {order.status !== "CANCELLED" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
+                onClick={() => setReturnOpen(true)}
+              >
+                <RotateCcw className="size-3.5" />
+                <span>Return</span>
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -1812,6 +1851,13 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
       <CreateDeliverySheet
         open={shipOpen}
         onOpenChange={setShipOpen}
+        preselectedOrderId={order.id}
+        onSuccess={() => router.refresh()}
+      />
+
+      <CreateReturnExchangeSheet
+        open={returnOpen}
+        onOpenChange={setReturnOpen}
         preselectedOrderId={order.id}
         onSuccess={() => router.refresh()}
       />

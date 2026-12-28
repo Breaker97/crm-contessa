@@ -141,6 +141,7 @@ export async function POST(
       amountAed: linkAmount,
       intentionId: result.intentionId ?? null,
       checkoutUrl: result.checkoutUrl,
+      authorName: session.name,
     },
   });
 

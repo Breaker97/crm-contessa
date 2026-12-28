@@ -67,6 +67,7 @@ export async function POST(
         fileName: parsed.data.fileName || null,
         mimeType: parsed.data.mimeType || null,
         author: session.email,
+        authorName: session.name,
       },
     });
 

@@ -34,6 +34,7 @@ interface CreateReturnExchangeSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultType?: "return" | "exchange";
+  preselectedOrderId?: string;
   onSuccess: () => void;
 }
 
@@ -41,6 +42,7 @@ export function CreateReturnExchangeSheet({
   open,
   onOpenChange,
   defaultType = "return",
+  preselectedOrderId,
   onSuccess,
 }: CreateReturnExchangeSheetProps) {
   const { toast } = useToast();
@@ -48,7 +50,7 @@ export function CreateReturnExchangeSheet({
   const [reqType, setReqType] = React.useState<"return" | "exchange">(
     defaultType
   );
-  const [orderId, setOrderId] = React.useState("");
+  const [orderId, setOrderId] = React.useState(preselectedOrderId ?? "");
   const [orderItemId, setOrderItemId] = React.useState("");
   const [requestedSize, setRequestedSize] = React.useState("");
   const [requestedColor, setRequestedColor] = React.useState("");
@@ -67,7 +69,8 @@ export function CreateReturnExchangeSheet({
       .catch(() => {});
   }, [open, defaultType]);
 
-  const selectedOrder = orders.find((o) => o.id === orderId);
+  const effectiveOrderId = preselectedOrderId || orderId;
+  const selectedOrder = orders.find((o) => o.id === effectiveOrderId);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -79,7 +82,7 @@ export function CreateReturnExchangeSheet({
         reqType === "exchange"
           ? {
               type: "exchange",
-              orderId,
+              orderId: effectiveOrderId,
               reason,
               notes,
               items: [
@@ -93,7 +96,7 @@ export function CreateReturnExchangeSheet({
             }
           : {
               type: "return",
-              orderId,
+              orderId: effectiveOrderId,
               reason,
               notes,
               items: [
@@ -174,27 +177,29 @@ export function CreateReturnExchangeSheet({
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="ret-order">Order *</Label>
-              <Select
-                id="ret-order"
-                required
-                value={orderId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setOrderId(nextId);
-                  const found = orders.find((o) => o.id === nextId);
-                  setOrderItemId(found?.items[0]?.id ?? "");
-                }}
-              >
-                <option value="">Select order...</option>
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.orderNumber} · {o.customerName}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {!preselectedOrderId && (
+              <div className="space-y-1.5">
+                <Label htmlFor="ret-order">Order *</Label>
+                <Select
+                  id="ret-order"
+                  required
+                  value={orderId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setOrderId(nextId);
+                    const found = orders.find((o) => o.id === nextId);
+                    setOrderItemId(found?.items[0]?.id ?? "");
+                  }}
+                >
+                  <option value="">Select order...</option>
+                  {orders.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orderNumber} · {o.customerName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
             {selectedOrder && (
               <div className="space-y-1.5">

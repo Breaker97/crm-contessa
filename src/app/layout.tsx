@@ -31,6 +31,16 @@ export const metadata: Metadata = {
   },
   description:
     "Standalone Order Management & CRM for Contessa Collection LLC (UAE).",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+    googleBot: {
+      index: false,
+      follow: false,
+      noimageindex: true,
+    },
+  },
 };
 
 export const viewport: Viewport = {

@@ -95,6 +95,7 @@ export async function POST(request: NextRequest) {
             amountAed: Number(created.totalAmount),
             intentionId: paymobRes.intentionId ?? null,
             checkoutUrl: paymobRes.checkoutUrl,
+            authorName: session.name,
           },
         });
       } else {

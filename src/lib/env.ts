@@ -16,6 +16,15 @@ const envSchema = z.object({
   ADMIN_PASSWORD: z.string().min(8).default("ChangeMe123!"),
   ADMIN_NAME: z.string().min(1).default("Contessa Admin"),
   ADMIN_WHATSAPP: z.string().optional().default(""),
+  ADMIN_1_NAME: z.string().default("Faizan"),
+  ADMIN_1_EMAIL: z.string().optional().default(""),
+  ADMIN_1_WHATSAPP: z.string().optional().default(""),
+  ADMIN_2_NAME: z.string().default("Shahnaz"),
+  ADMIN_2_EMAIL: z.string().optional().default(""),
+  ADMIN_2_WHATSAPP: z.string().optional().default(""),
+  ADMIN_3_NAME: z.string().default("Malik Asad"),
+  ADMIN_3_EMAIL: z.string().optional().default(""),
+  ADMIN_3_WHATSAPP: z.string().optional().default(""),
   CRON_SECRET: z.string().optional().default(""),
   ALLOW_ENV_ADMIN_FALLBACK: z
     .enum(["true", "false"])

@@ -5,10 +5,14 @@ import {
 } from "@/lib/auth/session";
 
 const PUBLIC_PATHS = [
+  "/adminlogin",
+  "/links",
   "/login",
   "/payment/result",
+  "/robots.txt",
   "/api/auth/login",
   "/api/auth/logout",
+  "/api/auth/otp",
   "/api/auth/challenge",
   "/api/health",
   "/api/webhooks/paymob",
@@ -33,7 +37,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (isPublicPath(pathname)) {
-    if (pathname === "/login") {
+    if (pathname === "/login" || pathname === "/adminlogin") {
       const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
       if (token) {
         const session = await verifySessionToken(token);
@@ -42,7 +46,9 @@ export async function proxy(request: NextRequest) {
         }
       }
     }
-    return NextResponse.next();
+    const res = NextResponse.next();
+    res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    return res;
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -56,14 +62,19 @@ export async function proxy(request: NextRequest) {
       );
     }
 
-    const loginUrl = new URL("/login", request.url);
-    if (pathname !== "/") {
-      loginUrl.searchParams.set("next", pathname);
+    // Public root shows the Contessa Linktree page instead of exposing a login page
+    if (pathname === "/") {
+      const res = NextResponse.rewrite(new URL("/links", request.url));
+      res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      return res;
     }
-    return NextResponse.redirect(loginUrl);
+
+    return NextResponse.redirect(new URL("/", request.url));
   }
 
-  return NextResponse.next();
+  const res = NextResponse.next();
+  res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  return res;
 }
 
 export const config = {
