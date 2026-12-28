@@ -1,5 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
+import { getEnv } from "@/lib/env";
+import { db } from "@/lib/db";
+import { createPaymobIntention } from "@/lib/integrations/paymob";
 import {
   createExchangeSchema,
   createReturnSchema,
@@ -32,7 +35,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -50,16 +53,94 @@ export async function POST(request: Request) {
         );
       }
 
-      const exchange = await createExchangeRequest(parsed.data);
+      const result = await createExchangeRequest(parsed.data);
+      const { exchange, returnedTotal, newTotal, priceDifference, netDue } =
+        result;
+
       await recordAuditLog({
         adminId: session.sub !== "env-admin" ? session.sub : null,
         action: "exchange.created",
         entity: "Exchange",
         entityId: exchange.id,
-        metadata: { exchangeNumber: exchange.exchangeNumber },
+        metadata: {
+          exchangeNumber: exchange.exchangeNumber,
+          orderId: parsed.data.orderId,
+          returnedTotal,
+          newTotal,
+          priceDifference,
+          netDue,
+        },
       });
 
-      return NextResponse.json({ ok: true, exchange }, { status: 201 });
+      let paymobCheckoutUrl: string | null = null;
+      let paymobError: string | null = null;
+
+      if (parsed.data.generatePaymentLink && netDue > 0) {
+        const order = await db.order.findUnique({
+          where: { id: parsed.data.orderId },
+          include: { customer: true },
+        });
+        if (order) {
+          const env = getEnv();
+          const origin = (
+            env.APP_URL && !env.APP_URL.includes("localhost")
+              ? env.APP_URL
+              : request.nextUrl.origin
+          ).replace(/\/+$/, "");
+
+          const paymobRes = await createPaymobIntention({
+            orderNumber: exchange.exchangeNumber,
+            amountAed: netDue,
+            customer: {
+              fullName: order.customer.fullName,
+              phone: order.customer.phone,
+              email: order.customer.email,
+              city: order.customer.city,
+            },
+            items: [
+              {
+                name: `Exchange Balance (${exchange.exchangeNumber})`,
+                amountAed: netDue,
+                quantity: 1,
+              },
+            ],
+            notificationUrl: `${origin}/api/webhooks/paymob`,
+            redirectionUrl: `${origin}/payment/result?orderId=${order.id}`,
+          });
+
+          if (paymobRes.ok && paymobRes.checkoutUrl) {
+            paymobCheckoutUrl = paymobRes.checkoutUrl;
+            await recordAuditLog({
+              action: "order.paymob_link_created",
+              entity: "Order",
+              entityId: order.id,
+              metadata: {
+                orderNumber: exchange.exchangeNumber,
+                amountAed: netDue,
+                intentionId: paymobRes.intentionId ?? null,
+                checkoutUrl: paymobRes.checkoutUrl,
+                note: `Exchange ${exchange.exchangeNumber} payment link`,
+              },
+            });
+          } else {
+            paymobError =
+              paymobRes.error ?? "Unable to generate Paymob link for exchange.";
+          }
+        }
+      }
+
+      return NextResponse.json(
+        {
+          ok: true,
+          exchange,
+          returnedTotal,
+          newTotal,
+          netDue,
+          paymobCheckoutUrl,
+          paymobError,
+        },
+        { status: 201 }
+      );
     }
 
     const parsed = createReturnSchema.safeParse(body);

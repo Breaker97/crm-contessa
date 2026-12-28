@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
+  Banknote,
   Clock,
   Crown,
   Eye,
@@ -83,6 +85,7 @@ export function OrdersWorkspace({
   const [search, setSearch] = React.useState("");
   const [status, setStatus] = React.useState("all");
   const [source, setSource] = React.useState("all");
+  const [urgentOnly, setUrgentOnly] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(
     Math.max(1, Math.ceil(initialTotal / 20))
@@ -252,22 +255,141 @@ export function OrdersWorkspace({
     },
   ];
 
+  const displayedItems = React.useMemo(() => {
+    if (!urgentOnly) return items;
+    return items.filter((o) => {
+      const cd = getDeliveryCountdown(o.expectedDeliveryDate);
+      return (
+        o.isUrgent ||
+        o.customLabel?.trim().toLowerCase() === "top urgent" ||
+        Boolean(cd?.isUrgentSoon)
+      );
+    });
+  }, [items, urgentOnly]);
+
+  const summaryStats = React.useMemo(() => {
+    const draftCount = items.filter((o) => o.status === "DRAFT").length;
+    const confirmedCount = Math.max(0, items.length - draftCount);
+    const urgentItems = items.filter((o) => {
+      const cd = getDeliveryCountdown(o.expectedDeliveryDate);
+      return (
+        o.isUrgent ||
+        o.customLabel?.trim().toLowerCase() === "top urgent" ||
+        Boolean(cd?.isUrgentSoon)
+      );
+    });
+    const nextDue = urgentItems
+      .map((o) => o.expectedDeliveryDate)
+      .filter((d): d is string => Boolean(d))
+      .sort()[0];
+    const awaitingItems = items.filter(
+      (o) => o.paymentStatus !== "PAID" && o.status !== "CANCELLED"
+    );
+    const awaitingVolume = awaitingItems.reduce(
+      (sum, o) => sum + o.totalAmount,
+      0
+    );
+    const totalVolume = items.reduce((sum, o) => sum + o.totalAmount, 0);
+    const totalGarments = items.reduce((sum, o) => sum + o.itemsCount, 0);
+
+    return {
+      draftCount,
+      confirmedCount,
+      urgentCount: urgentItems.length,
+      nextDueLabel: nextDue ? formatDubaiDate(nextDue).slice(0, 5) : null,
+      awaitingCount: awaitingItems.length,
+      awaitingVolume,
+      totalVolume,
+      totalGarments,
+    };
+  }, [items]);
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Orders"
         description={`${total} order${total === 1 ? "" : "s"} · Contessa Collection`}
         actions={
-          <Button type="button" onClick={() => setCreateOpen(true)}>
+          <Button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+          >
             <Plus className="size-4" />
             <span>New Order</span>
           </Button>
         }
       />
 
+      {/* 4 KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="bg-card">
+          <CardContent className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Active Orders</span>
+              <ShoppingBag className="size-4 text-brand-gold-deep" />
+            </div>
+            <p className="text-2xl font-bold tabular-nums text-foreground">
+              {total}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {summaryStats.confirmedCount} confirmed · {summaryStats.draftCount}{" "}
+              draft
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card">
+          <CardContent className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Urgent / Due Soon</span>
+              <Flame className="size-4 text-rose-600" />
+            </div>
+            <p className="text-2xl font-bold tabular-nums text-rose-700">
+              {summaryStats.urgentCount}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {summaryStats.nextDueLabel
+                ? `Next due ${summaryStats.nextDueLabel}`
+                : "No urgent deadlines"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card">
+          <CardContent className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Awaiting Payment</span>
+              <Clock className="size-4 text-amber-600" />
+            </div>
+            <p className="text-2xl font-bold tabular-nums font-mono text-foreground">
+              {formatAED(summaryStats.awaitingVolume)}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {summaryStats.awaitingCount} unpaid / partial
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card">
+          <CardContent className="p-4 space-y-1">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Collection Volume</span>
+              <Banknote className="size-4 text-emerald-700" />
+            </div>
+            <p className="text-2xl font-bold tabular-nums font-mono text-foreground">
+              {formatAED(summaryStats.totalVolume)}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {summaryStats.totalGarments} garments
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Search & Filters */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 sm:max-w-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -276,7 +398,7 @@ export function OrdersWorkspace({
               setSearch(e.target.value);
             }}
             placeholder="Search order #, customer, phone..."
-            className="pl-9"
+            className="pl-9 rounded-xl h-10"
           />
         </div>
 
@@ -360,10 +482,25 @@ export function OrdersWorkspace({
             <option value="DIRECT">Other</option>
           </Select>
         </div>
+
+        <Button
+          type="button"
+          variant={urgentOnly ? "default" : "outline"}
+          size="sm"
+          onClick={() => setUrgentOnly((v) => !v)}
+          className={
+            urgentOnly
+              ? "h-10 rounded-xl bg-rose-700 text-white hover:bg-rose-800 ml-auto"
+              : "h-10 rounded-xl ml-auto"
+          }
+        >
+          <AlertCircle className="size-3.5" />
+          <span>Urgent Only</span>
+        </Button>
       </div>
 
       <ResponsiveDataView
-        data={items}
+        data={displayedItems}
         keyExtractor={(o) => o.id}
         columns={columns}
         emptyState={

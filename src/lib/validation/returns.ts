@@ -41,6 +41,19 @@ export const createExchangeSchema = z.object({
   notes: z.string().trim().max(1000).optional().default(""),
   customPrice: z.coerce.number().min(0).default(0),
   deliveryCharge: z.coerce.number().min(0).default(0),
+  generatePaymentLink: z.boolean().optional().default(false),
+  replacementItems: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1),
+        size: z.string().trim().max(40).optional().default(""),
+        color: z.string().trim().max(60).optional().default(""),
+        quantity: z.coerce.number().int().min(1).default(1),
+        unitPrice: z.coerce.number().min(0).default(0),
+      })
+    )
+    .optional()
+    .default([]),
   items: z
     .array(
       z.object({

@@ -248,6 +248,9 @@ export async function getOrderById(id: string) {
       type TimelineTone = "default" | "success" | "warning" | "gold";
       const events: {
         id: string;
+        logId?: string;
+        rawNote?: string;
+        editable?: boolean;
         title: string;
         detail?: string;
         link?: string;
@@ -377,9 +380,14 @@ export async function getOrderById(id: string) {
           const mimeType =
             typeof meta.mimeType === "string" ? meta.mimeType : undefined;
 
+          const editedSuffix =
+            typeof meta.editedAt === "string" ? " (edited)" : "";
           events.push({
             id: `aud-${log.id}`,
-            title: `${noteText ?? `Attachment added: ${fileName ?? "File"}`}${byUser}`,
+            logId: log.id,
+            rawNote: noteText ?? "",
+            editable: true,
+            title: `${noteText ?? `Attachment added: ${fileName ?? "File"}`}${byUser}${editedSuffix}`,
             detail: noteText && fileName ? `Attachment: ${fileName}` : undefined,
             attachmentUrl,
             attachmentName: fileName,

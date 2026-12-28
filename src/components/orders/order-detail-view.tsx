@@ -134,6 +134,9 @@ export interface OrderDetailData {
   }[];
   timeline?: {
     id: string;
+    logId?: string;
+    rawNote?: string;
+    editable?: boolean;
     title: string;
     detail?: string;
     link?: string;
@@ -235,6 +238,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
   const [shipOpen, setShipOpen] = React.useState(false);
+  const [markingDelivered, setMarkingDelivered] = React.useState(false);
   const [returnOpen, setReturnOpen] = React.useState(false);
   const [paymobDialogOpen, setPaymobDialogOpen] = React.useState(false);
   const [paymobCustomAmount, setPaymobCustomAmount] = React.useState(
@@ -244,6 +248,12 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [timelineNote, setTimelineNote] = React.useState("");
   const [timelineFile, setTimelineFile] = React.useState<File | null>(null);
   const [postingTimeline, setPostingTimeline] = React.useState(false);
+  const [timelineItems, setTimelineItems] = React.useState(
+    order.timeline ?? []
+  );
+  const [editingLogId, setEditingLogId] = React.useState<string | null>(null);
+  const [editingLogText, setEditingLogText] = React.useState("");
+  const [savingLogEdit, setSavingLogEdit] = React.useState(false);
   const [paymobInfo, setPaymobInfo] = React.useState<{
     url: string;
     amountAed: number;
@@ -416,6 +426,40 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     Number((editTotal - order.paidAmount).toFixed(2))
   );
 
+  async function handleMarkDelivered() {
+    setMarkingDelivered(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "DELIVERED" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Update Failed",
+          description: data.error ?? "Unable to mark order as delivered.",
+        });
+        return;
+      }
+      toast({
+        tone: "success",
+        title: "Order Delivered",
+        description: `${order.orderNumber} has been marked as Delivered.`,
+      });
+      router.refresh();
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to update delivery status.",
+      });
+    } finally {
+      setMarkingDelivered(false);
+    }
+  }
+
   async function handleGenerateInvoice() {
     setGeneratingInvoice(true);
     try {
@@ -522,6 +566,9 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
 
       setTimelineNote("");
       setTimelineFile(null);
+      if (data.entry) {
+        setTimelineItems((prev) => [data.entry, ...prev]);
+      }
       toast({
         tone: "success",
         title: "Added to Timeline",
@@ -536,6 +583,85 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
       });
     } finally {
       setPostingTimeline(false);
+    }
+  }
+
+  async function handleSaveTimelineEdit(logId: string) {
+    if (!editingLogText.trim()) return;
+    setSavingLogEdit(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/timeline/${logId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: editingLogText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Edit Failed",
+          description: data.error ?? "Unable to edit timeline note.",
+        });
+        return;
+      }
+      setTimelineItems((prev) =>
+        prev.map((item) =>
+          item.logId === logId
+            ? {
+                ...item,
+                title: data.title,
+                rawNote: data.rawNote,
+                detail: data.detail ?? item.detail,
+              }
+            : item
+        )
+      );
+      setEditingLogId(null);
+      setEditingLogText("");
+      toast({
+        tone: "success",
+        title: "Updated",
+        description: "Timeline comment updated.",
+      });
+      router.refresh();
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to update timeline comment.",
+      });
+    } finally {
+      setSavingLogEdit(false);
+    }
+  }
+
+  async function handleDeleteTimelineItem(logId: string) {
+    try {
+      const res = await fetch(`/api/orders/${order.id}/timeline/${logId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Delete Failed",
+          description: data.error ?? "Unable to delete timeline item.",
+        });
+        return;
+      }
+      setTimelineItems((prev) => prev.filter((item) => item.logId !== logId));
+      toast({
+        tone: "success",
+        title: "Deleted",
+        description: "Timeline item removed.",
+      });
+      router.refresh();
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to delete timeline item.",
+      });
     }
   }
 
@@ -576,122 +702,126 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     }
   }
 
+  const latestDelivery = order.deliveries?.[0] ?? null;
+  const isFulfilled =
+    order.status === "SHIPPED" ||
+    order.status === "DELIVERED" ||
+    Boolean(latestDelivery);
+  const isDelivered = order.status === "DELIVERED";
+  const fulfilledAt =
+    latestDelivery?.dispatchedAt ??
+    latestDelivery?.createdAt ??
+    order.updatedAt ??
+    order.orderedAt;
+  const fulfilledTime = new Date(fulfilledAt).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Dubai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+
   return (
     <div className="space-y-6">
-      {/* Luxury Atelier Header Card */}
-      <div className="rounded-2xl border border-border bg-card/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
+      {/* Shopify-style Atelier Order Header */}
+      <header className="rounded-xl border border-[#D4C3BB] bg-card p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/orders"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-[#543825] transition-colors"
           >
-            <ArrowLeft className="size-3.5" />
+            <ArrowLeft className="size-4" />
             <span>Back to Orders</span>
           </Link>
-          <p className="text-[11px] font-medium text-muted-foreground">
-            Ordered {formatDubaiDate(order.orderedAt)} · {order.currency}
+          <p className="text-xs text-muted-foreground">
+            Ordered {formatDubaiDate(order.orderedAt)} · Currency:{" "}
+            {order.currency}
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h1 className="font-mono text-lg sm:text-xl font-semibold tracking-tight text-foreground mr-1">
-              {order.orderNumber}
-            </h1>
-            <StatusBadge status={mapStatus(status)} label={status} />
-            {order.paymentStatus === "PAID" ? (
-              <Badge variant="success" className="gap-1">
-                <CheckCircle2 className="size-3" />
-                <span>Paid</span>
-              </Badge>
-            ) : order.paymentStatus === "PARTIALLY_PAID" ? (
-              <Badge variant="warning" className="gap-1">
-                <CircleDot className="size-3" />
-                <span>Partially Paid</span>
-              </Badge>
-            ) : status === "DRAFT" ? (
-              <Badge variant="warning" className="gap-1">
-                <Clock className="size-3" />
-                <span>Payment Pending</span>
-              </Badge>
-            ) : (
-              <Badge variant="secondary" className="gap-1">
-                <Banknote className="size-3 text-brand-gold-deep" />
-                <span>Cash on Delivery</span>
-              </Badge>
-            )}
-            {isUrgent && (
-              <Badge variant="danger" className="gap-1">
-                <Flame className="size-3" />
-                <span>URGENT</span>
-              </Badge>
-            )}
-            {customLabel && (
-              <Badge variant="gold" className="gap-1">
-                <Crown className="size-3" />
-                <span>{customLabel}</span>
-              </Badge>
-            )}
-            {countdown && (
-              <Badge
-                variant={countdown.isUrgentSoon ? "warning" : "secondary"}
-                className="gap-1"
-              >
-                <Clock className="size-3" />
-                <span>{countdown.label}</span>
-              </Badge>
-            )}
-            <Badge variant="secondary">{order.source}</Badge>
-            {(() => {
-              const latestDelivery = order.deliveries?.[0] ?? null;
-              const isFulfilled =
-                order.status === "SHIPPED" ||
-                order.status === "DELIVERED" ||
-                Boolean(latestDelivery);
-              if (!isFulfilled) return null;
-              const fulfilledAt =
-                latestDelivery?.dispatchedAt ??
-                latestDelivery?.createdAt ??
-                order.updatedAt ??
-                order.orderedAt;
-              const fulfilledTime = new Date(fulfilledAt).toLocaleTimeString(
-                "en-GB",
-                {
-                  timeZone: "Asia/Dubai",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hour12: true,
-                }
-              );
-              return (
-                <Badge variant="success" className="gap-1.5 font-normal">
-                  <PackageCheck className="size-3 shrink-0" />
-                  <span className="font-medium">
-                    Fulfilled
-                    {latestDelivery?.courierName
-                      ? ` · ${latestDelivery.courierName}`
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-mono text-xl sm:text-[22px] font-semibold tracking-tight text-foreground tabular-nums">
+                {order.orderNumber}
+              </h1>
+
+              {order.paymentStatus === "PAID" ? (
+                <Badge variant="success" className="gap-1.5">
+                  <CheckCircle2 className="size-3" />
+                  <span>Paid</span>
+                </Badge>
+              ) : order.paymentStatus === "PARTIALLY_PAID" ? (
+                <Badge variant="warning" className="gap-1.5">
+                  <CircleDot className="size-3" />
+                  <span>Partially Paid</span>
+                </Badge>
+              ) : status === "DRAFT" ? (
+                <Badge variant="warning" className="gap-1.5">
+                  <Clock className="size-3" />
+                  <span>Payment Pending</span>
+                </Badge>
+              ) : (
+                <Badge variant="warning" className="gap-1.5">
+                  <Banknote className="size-3" />
+                  <span>Unpaid · COD</span>
+                </Badge>
+              )}
+
+              <StatusBadge status={mapStatus(status)} label={status} />
+
+              {isUrgent && (
+                <Badge variant="danger" className="gap-1">
+                  <Flame className="size-3" />
+                  <span>URGENT</span>
+                </Badge>
+              )}
+              {customLabel && (
+                <Badge variant="gold" className="gap-1">
+                  <Crown className="size-3" />
+                  <span>{customLabel}</span>
+                </Badge>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>{order.source}</span>
+              {countdown && (
+                <>
+                  <span>·</span>
+                  <span
+                    className={
+                      countdown.isUrgentSoon
+                        ? "inline-flex items-center gap-1 font-medium text-[#991B1B]"
+                        : "inline-flex items-center gap-1"
+                    }
+                  >
+                    <Clock className="size-3.5" />
+                    <span>{countdown.label}</span>
+                  </span>
+                </>
+              )}
+              {isFulfilled && latestDelivery && (
+                <>
+                  <span>·</span>
+                  <span className="font-medium text-foreground/80">
+                    {latestDelivery.courierName}
+                    {latestDelivery.trackingNumber
+                      ? ` · #${latestDelivery.trackingNumber}`
                       : ""}
                   </span>
-                  {latestDelivery?.trackingNumber && (
-                    <span className="font-mono text-[11px]">
-                      · #{latestDelivery.trackingNumber}
-                    </span>
-                  )}
-                  <span className="opacity-80">
-                    · {formatDubaiDate(fulfilledAt)}, {fulfilledTime}
-                  </span>
-                </Badge>
-              );
-            })()}
+                </>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 xl:justify-end">
+          {/* Admin Action Toolbar */}
+          <div className="flex flex-wrap items-center gap-2">
             {activeInvoice ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
+                className="h-9 px-3 text-xs gap-1.5"
                 onClick={() => setInvoiceOpen(true)}
               >
                 <FileText className="size-3.5" />
@@ -701,8 +831,8 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               <Button
                 type="button"
                 size="sm"
-                variant="gold"
-                className="h-8 min-h-8 px-2.5 text-xs gap-1.5 shadow-xs"
+                variant="outline"
+                className="h-9 px-3 text-xs gap-1.5"
                 disabled={generatingInvoice}
                 onClick={handleGenerateInvoice}
               >
@@ -710,22 +840,12 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 <span>{generatingInvoice ? "Generating..." : "Invoice"}</span>
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="default"
-              className="h-8 min-h-8 px-2.5 text-xs gap-1.5 shadow-xs"
-              onClick={() => setPaymentOpen(true)}
-            >
-              <CreditCard className="size-3.5" />
-              <span>Payment</span>
-            </Button>
             {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
+                className="h-9 px-3 text-xs gap-1.5"
                 disabled={generatingPaymob}
                 onClick={() => {
                   const maxDue =
@@ -736,27 +856,10 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                   setPaymobDialogOpen(true);
                 }}
               >
-                <Link2 className="size-3.5 text-brand-gold-deep" />
+                <Link2 className="size-3.5" />
                 <span>
                   {generatingPaymob ? "Creating..." : "Paymob Link"}
                 </span>
-              </Button>
-            )}
-            {!(
-              order.status === "SHIPPED" ||
-              order.status === "DELIVERED" ||
-              order.status === "CANCELLED" ||
-              (order.deliveries && order.deliveries.length > 0)
-            ) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-8 min-h-8 px-2.5 text-xs gap-1.5 border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent"
-                onClick={() => setShipOpen(true)}
-              >
-                <PackageCheck className="size-3.5 text-brand-gold-deep" />
-                <span>Fulfill</span>
               </Button>
             )}
             {order.status !== "CANCELLED" && (
@@ -764,16 +867,57 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
+                className="h-9 px-3 text-xs gap-1.5"
                 onClick={() => setReturnOpen(true)}
               >
                 <RotateCcw className="size-3.5" />
                 <span>Return</span>
               </Button>
             )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-9 px-3 text-xs gap-1.5 border-[#543825]/25 bg-[#F3DBCE] text-[#53443A] hover:bg-[#ebd0c1]"
+              onClick={() => setPaymentOpen(true)}
+            >
+              <CreditCard className="size-3.5" />
+              <span>
+                {order.paymentStatus === "PAID"
+                  ? "Payment Details"
+                  : "Collect Payment"}
+              </span>
+            </Button>
+            {!isFulfilled && order.status !== "CANCELLED" ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 px-3.5 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                onClick={() => setShipOpen(true)}
+              >
+                <PackageCheck className="size-3.5" />
+                <span>Fulfill</span>
+              </Button>
+            ) : (
+              !isDelivered &&
+              order.status !== "CANCELLED" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={markingDelivered}
+                  className="h-9 px-3.5 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                  onClick={handleMarkDelivered}
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  <span>
+                    {markingDelivered ? "Updating..." : "Mark Delivered"}
+                  </span>
+                </Button>
+              )
+            )}
           </div>
         </div>
-      </div>
+      </header>
 
       {/* Paymob Checkout Link Banner */}
       {paymobInfo && (
@@ -815,22 +959,64 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         </Card>
       )}
 
-      {/* Shopify-style 2-Column Order Detail Layout */}
+      {/* Shopify-style 2-Column Order Detail Layout (8 / 4 split) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-        {/* Left Column: Items & Totals */}
+        {/* Left Column: Fulfillment & Items + Payment + Timeline */}
         <div className="space-y-5 lg:col-span-8">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-              <CardTitle className="text-base">
-                Order Items (
-                {editingItems ? draftItems.length : order.items.length})
-              </CardTitle>
+          <Card className="overflow-hidden border-[#D4C3BB]">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-border bg-[#FAF2EE]/60 px-5 py-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                    isDelivered
+                      ? "bg-[#DCFCE7] text-[#166534]"
+                      : isFulfilled
+                        ? "bg-[#D8F6FE] text-[#18343B]"
+                        : "bg-[#F3DBCE] text-[#53443A]"
+                  }`}
+                >
+                  {isDelivered ? (
+                    <CheckCircle2 className="size-4.5" />
+                  ) : (
+                    <PackageCheck className="size-4.5" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-base">
+                      {isDelivered
+                        ? `Delivered (${editingItems ? draftItems.length : order.items.length})`
+                        : isFulfilled
+                          ? `Fulfilled & Shipped (${editingItems ? draftItems.length : order.items.length})`
+                          : `Order Items (${editingItems ? draftItems.length : order.items.length})`}
+                    </CardTitle>
+                    {isFulfilled && (
+                      <Badge
+                        variant={isDelivered ? "success" : "secondary"}
+                        className="text-[11px]"
+                      >
+                        {isDelivered ? "Delivered" : "Shipped"}
+                      </Badge>
+                    )}
+                  </div>
+                  {isFulfilled && (
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
+                      {latestDelivery?.courierName ?? "Courier"}
+                      {latestDelivery?.trackingNumber
+                        ? ` · Tracking #${latestDelivery.trackingNumber}`
+                        : ""}
+                      {" · "}
+                      {formatDubaiDate(fulfilledAt)}, {fulfilledTime}
+                    </p>
+                  )}
+                </div>
+              </div>
               {order.status !== "CANCELLED" && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-8 px-3 text-xs"
+                  className="h-8 px-3 text-xs shrink-0"
                   onClick={() => {
                     if (editingItems) {
                       setEditingItems(false);
@@ -844,14 +1030,14 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 </Button>
               )}
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="p-5 space-y-4">
               {!editingItems ? (
                 <>
                   <div className="divide-y divide-border">
                     {order.items.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-4 py-3 first:pt-0"
+                        className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
                           {item.imageUrl ? (
@@ -860,7 +1046,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                               <img
                                 src={item.imageUrl}
                                 alt={item.titleSnapshot}
-                                className="size-16 rounded-xl object-cover border border-border cursor-zoom-in transition-transform duration-150 group-hover/img:scale-105"
+                                className="size-14 rounded-lg object-cover border border-border cursor-zoom-in transition-transform duration-150 group-hover/img:scale-105"
                               />
                               <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-2xl border border-border bg-card p-2 shadow-2xl opacity-0 scale-95 transition-all duration-150 md:block group-hover/img:opacity-100 group-hover/img:scale-100">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -875,30 +1061,32 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                               </div>
                             </div>
                           ) : (
-                            <div className="flex size-16 items-center justify-center rounded-xl bg-secondary text-muted-foreground border border-border shrink-0">
+                            <div className="flex size-14 items-center justify-center rounded-lg bg-secondary text-muted-foreground border border-border shrink-0">
                               <Shirt className="size-5" />
                             </div>
                           )}
-                          <div className="min-w-0 space-y-0.5">
+                          <div className="min-w-0 space-y-1">
                             <p className="text-sm font-semibold text-foreground truncate">
                               {item.titleSnapshot}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              Qty: {item.quantity} ·{" "}
-                              {formatAED(item.unitPrice)} each
-                              {item.sizeSnapshot
-                                ? ` · Size: ${item.sizeSnapshot}`
-                                : ""}
-                              {item.colorSnapshot
-                                ? ` · Colour: ${item.colorSnapshot}`
-                                : ""}
-                              {item.skuSnapshot
-                                ? ` · SKU: ${item.skuSnapshot}`
-                                : ""}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              {item.sizeSnapshot && (
+                                <span className="rounded bg-[#F5ECE9] px-1.5 py-0.5 text-[11px] font-medium text-[#50453E]">
+                                  Size: {item.sizeSnapshot}
+                                </span>
+                              )}
+                              {item.colorSnapshot && (
+                                <span className="rounded bg-[#F5ECE9] px-1.5 py-0.5 text-[11px] font-medium text-[#50453E]">
+                                  Colour: {item.colorSnapshot}
+                                </span>
+                              )}
+                              <span className="font-mono text-[11px] tabular-nums">
+                                {formatAED(item.unitPrice)} × {item.quantity}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                        <span className="font-mono text-sm font-semibold text-foreground shrink-0">
+                        <span className="font-mono text-sm font-semibold text-foreground tabular-nums shrink-0">
                           {formatAED(item.totalPrice)}
                         </span>
                       </div>
@@ -917,60 +1105,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                     </div>
                   )}
 
-                  <div className="border-t border-border pt-4 space-y-1.5 text-sm max-w-xs ml-auto">
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Subtotal</span>
-                      <span className="font-mono">
-                        {formatAED(order.subtotal)}
-                      </span>
-                    </div>
-                    {order.discountAmount > 0 && (
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>Discount</span>
-                        <span className="font-mono">
-                          -{formatAED(order.discountAmount)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-muted-foreground">
-                      <span>Included UAE VAT (5%)</span>
-                      <span className="font-mono">
-                        {formatAED(order.vatAmount)}
-                      </span>
-                    </div>
-                    {order.shippingFee > 0 && (
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>Shipping</span>
-                        <span className="font-mono">
-                          {formatAED(order.shippingFee)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
-                      <span>Total</span>
-                      <span className="font-mono text-base">
-                        {formatAED(order.totalAmount)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-emerald-700 text-xs font-medium pt-1">
-                      <span>Already Paid</span>
-                      <span className="font-mono">
-                        {formatAED(order.paidAmount)}
-                      </span>
-                    </div>
-                    <div
-                      className={`flex justify-between text-xs font-semibold ${
-                        order.pendingAmount > 0
-                          ? "text-amber-800"
-                          : "text-emerald-700"
-                      }`}
-                    >
-                      <span>Pending Balance</span>
-                      <span className="font-mono">
-                        {formatAED(order.pendingAmount)}
-                      </span>
-                    </div>
-                  </div>
                 </>
               ) : (
                 <div className="space-y-4">
@@ -1308,10 +1442,194 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 </div>
               )}
             </CardContent>
+            {!editingItems && order.status !== "CANCELLED" && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#FAF2EE]/40 px-5 py-3">
+                <span className="text-xs text-muted-foreground">
+                  {isDelivered
+                    ? `Delivered${latestDelivery?.courierName ? ` via ${latestDelivery.courierName}` : ""}`
+                    : isFulfilled
+                      ? `Courier tracking active${latestDelivery?.courierName ? ` · ${latestDelivery.courierName}` : ""}`
+                      : "Ready to fulfill when tailoring is complete"}
+                </span>
+                {!isFulfilled ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                    onClick={() => setShipOpen(true)}
+                  >
+                    <PackageCheck className="size-3.5" />
+                    <span>Fulfill Order</span>
+                  </Button>
+                ) : (
+                  !isDelivered && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={markingDelivered}
+                      className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                      onClick={handleMarkDelivered}
+                    >
+                      <CheckCircle2 className="size-3.5" />
+                      <span>
+                        {markingDelivered ? "Updating..." : "Mark Delivered"}
+                      </span>
+                    </Button>
+                  )
+                )}
+              </div>
+            )}
+          </Card>
+
+          {/* Dedicated Payment & Financial Breakdown Card */}
+          <Card className="overflow-hidden border-[#D4C3BB]">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-border bg-[#FAF2EE]/60 px-5 py-3.5">
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                    order.paymentStatus === "PAID"
+                      ? "bg-[#DCFCE7] text-[#166534]"
+                      : "bg-[#FEF3C7] text-[#78350F]"
+                  }`}
+                >
+                  <Banknote className="size-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-base">Payment</CardTitle>
+                    <Badge
+                      variant={
+                        order.paymentStatus === "PAID"
+                          ? "success"
+                          : order.paymentStatus === "PARTIALLY_PAID"
+                            ? "warning"
+                            : "warning"
+                      }
+                      className="text-[11px]"
+                    >
+                      {order.paymentStatus === "PAID"
+                        ? "Paid"
+                        : order.paymentStatus === "PARTIALLY_PAID"
+                          ? "Partially Paid"
+                          : "Unpaid"}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {order.paymentStatus === "PAID"
+                      ? "Payment collected in full"
+                      : status === "DRAFT"
+                        ? "Awaiting customer Paymob payment"
+                        : "Cash on Delivery (COD) · Customer pays upon delivery"}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold tabular-nums shrink-0 ${
+                  order.paymentStatus === "PAID"
+                    ? "bg-[#DCFCE7] text-[#166534]"
+                    : "bg-[#FEF3C7] text-[#78350F]"
+                }`}
+              >
+                {order.paymentStatus === "PAID"
+                  ? `Paid: ${formatAED(order.paidAmount)}`
+                  : `Due: ${formatAED(order.pendingAmount)}`}
+              </span>
+            </CardHeader>
+
+            <CardContent className="p-5 space-y-2 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal ({order.items.length} items)</span>
+                <span className="font-mono tabular-nums text-foreground">
+                  {formatAED(order.subtotal)}
+                </span>
+              </div>
+              {order.discountAmount > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Discount</span>
+                  <span className="font-mono tabular-nums text-emerald-700">
+                    -{formatAED(order.discountAmount)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between text-muted-foreground">
+                <span>Included UAE VAT (5%)</span>
+                <span className="font-mono tabular-nums text-foreground">
+                  {formatAED(order.vatAmount)}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Shipping</span>
+                <span className="font-mono tabular-nums text-foreground">
+                  {formatAED(order.shippingFee)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2.5 mt-1 font-semibold text-foreground">
+                <span>Total</span>
+                <span className="font-mono text-base tabular-nums">
+                  {formatAED(order.totalAmount)}
+                </span>
+              </div>
+
+              <div className="mt-2 rounded-lg border border-border bg-[#FAF2EE]/60 px-3.5 py-2.5 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Already Paid</span>
+                  <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                    {formatAED(order.paidAmount)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="font-semibold text-foreground">
+                    Pending Balance
+                  </span>
+                  <span
+                    className={`font-mono font-semibold tabular-nums ${
+                      order.pendingAmount > 0
+                        ? "text-[#B45309]"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {formatAED(order.pendingAmount)}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+
+            {order.status !== "CANCELLED" && order.pendingAmount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#FAF2EE]/40 px-5 py-3">
+                <span className="text-xs text-muted-foreground">
+                  Switch to online payment or record cash collection
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-3 text-xs gap-1.5"
+                    disabled={generatingPaymob}
+                    onClick={() => {
+                      setPaymobCustomAmount(order.pendingAmount.toFixed(2));
+                      setPaymobDialogOpen(true);
+                    }}
+                  >
+                    <Link2 className="size-3.5" />
+                    <span>Send Paymob Link</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                    onClick={() => setPaymentOpen(true)}
+                  >
+                    <CreditCard className="size-3.5" />
+                    <span>Mark as Paid</span>
+                  </Button>
+                </div>
+              </div>
+            )}
           </Card>
 
           {/* Shopify-style Order Timeline */}
-          <Card>
+          <Card className="border-[#D4C3BB]">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock className="size-4 text-brand-gold-deep" />
@@ -1372,9 +1690,9 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 </div>
               </form>
 
-              {order.timeline && order.timeline.length > 0 && (
+              {timelineItems.length > 0 && (
                 <div className="relative space-y-4 pl-5 before:absolute before:left-[7px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-border">
-                  {order.timeline.map((ev) => {
+                  {timelineItems.map((ev) => {
                     const dotColor =
                       ev.tone === "success"
                         ? "bg-emerald-500 ring-emerald-100"
@@ -1387,25 +1705,91 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                       ev.attachmentUrl &&
                         ev.attachmentMime?.startsWith("image/")
                     );
+                    const isEditingThis =
+                      Boolean(ev.logId) && editingLogId === ev.logId;
                     return (
-                      <div key={ev.id} className="relative space-y-0.5">
+                      <div key={ev.id} className="relative space-y-1">
                         <span
                           className={`absolute -left-5 top-1.5 size-3.5 rounded-full ring-4 ${dotColor}`}
                         />
-                        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
-                          <p className="text-xs font-semibold text-foreground">
-                            {ev.title}
-                          </p>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {new Date(ev.at).toLocaleString("en-GB", {
-                              timeZone: "Asia/Dubai",
-                              day: "2-digit",
-                              month: "2-digit",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="flex-1 min-w-0">
+                            {isEditingThis && ev.logId ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Input
+                                  value={editingLogText}
+                                  onChange={(e) =>
+                                    setEditingLogText(e.target.value)
+                                  }
+                                  className="h-8 text-xs rounded-lg flex-1 min-w-[180px]"
+                                />
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={savingLogEdit}
+                                  className="h-8 px-2.5 text-xs bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                                  onClick={() =>
+                                    handleSaveTimelineEdit(ev.logId!)
+                                  }
+                                >
+                                  {savingLogEdit ? "Saving..." : "Save"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-2.5 text-xs"
+                                  onClick={() => {
+                                    setEditingLogId(null);
+                                    setEditingLogText("");
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            ) : (
+                              <p className="text-xs font-semibold text-foreground">
+                                {ev.title}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {new Date(ev.at).toLocaleString("en-GB", {
+                                timeZone: "Asia/Dubai",
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            {ev.editable && ev.logId && !isEditingThis && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title="Edit comment"
+                                  onClick={() => {
+                                    setEditingLogId(ev.logId!);
+                                    setEditingLogText(ev.rawNote ?? "");
+                                  }}
+                                  className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                                >
+                                  <Edit3 className="size-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Delete comment / attachment"
+                                  onClick={() =>
+                                    handleDeleteTimelineItem(ev.logId!)
+                                  }
+                                  className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-rose-50 cursor-pointer"
+                                >
+                                  <Trash2 className="size-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                         {ev.detail && (
                           <p className="text-xs text-muted-foreground">

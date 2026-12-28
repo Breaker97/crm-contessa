@@ -223,13 +223,73 @@ export async function createExchangeRequest(
   input: z.infer<typeof createExchangeSchema>
 ) {
   const exchangeNumber = await generateExchangeNumber();
-  return db.exchange.create({
+  const orderItems = await db.orderItem.findMany({
+    where: {
+      orderId: input.orderId,
+      id: { in: input.items.map((i) => i.orderItemId) },
+    },
+    select: { id: true, unitPrice: true },
+  });
+  const priceById = new Map(
+    orderItems.map((oi) => [oi.id, Number(oi.unitPrice)])
+  );
+  const returnedTotal = Number(
+    input.items
+      .reduce(
+        (sum, i) => sum + (priceById.get(i.orderItemId) ?? 0) * i.quantity,
+        0
+      )
+      .toFixed(2)
+  );
+  const newTotal = Number(
+    (input.replacementItems ?? [])
+      .reduce((sum, r) => sum + r.unitPrice * r.quantity, 0)
+      .toFixed(2)
+  );
+  const priceDifference = Number(
+    ((input.replacementItems?.length ?? 0) > 0
+      ? newTotal - returnedTotal
+      : 0
+    ).toFixed(2)
+  );
+  const netDue = Math.max(
+    0,
+    Number(
+      (
+        priceDifference +
+        (input.customPrice ?? 0) +
+        (input.deliveryCharge ?? 0)
+      ).toFixed(2)
+    )
+  );
+
+  const replacementSummary =
+    input.replacementItems && input.replacementItems.length > 0
+      ? input.replacementItems
+          .map((r) => {
+            const attrs = [r.size, r.color].filter(Boolean).join(" / ");
+            return `${r.title}${attrs ? ` (${attrs})` : ""} ×${r.quantity} @ AED ${r.unitPrice.toFixed(2)}`;
+          })
+          .join(", ")
+      : null;
+
+  const combinedNotes = [
+    input.notes?.trim() || null,
+    replacementSummary ? `New items: ${replacementSummary}` : null,
+    input.replacementItems && input.replacementItems.length > 0
+      ? `Returned: AED ${returnedTotal.toFixed(2)} · New: AED ${newTotal.toFixed(2)} · Net Due: AED ${netDue.toFixed(2)}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+
+  const exchange = await db.exchange.create({
     data: {
       exchangeNumber,
       orderId: input.orderId,
       status: "REQUESTED",
       reason: input.reason,
-      notes: input.notes || null,
+      notes: combinedNotes || null,
       customPrice: input.customPrice ?? 0,
       deliveryCharge: input.deliveryCharge ?? 0,
       items: {
@@ -242,6 +302,8 @@ export async function createExchangeRequest(
       },
     },
   });
+
+  return { exchange, returnedTotal, newTotal, priceDifference, netDue };
 }
 
 export async function updateReturnStatus(id: string, status: ReturnStatus) {
@@ -282,6 +344,7 @@ export async function getReturnableOrderOptions() {
           sizeSnapshot: true,
           colorSnapshot: true,
           quantity: true,
+          unitPrice: true,
         },
       },
     },
@@ -291,6 +354,9 @@ export async function getReturnableOrderOptions() {
     id: o.id,
     orderNumber: o.orderNumber,
     customerName: o.customer.fullName,
-    items: o.items,
+    items: o.items.map((it) => ({
+      ...it,
+      unitPrice: Number(it.unitPrice),
+    })),
   }));
 }

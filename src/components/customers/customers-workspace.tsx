@@ -3,15 +3,24 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, MapPin, Phone, Plus, Search, Users } from "lucide-react";
-import { formatAED, formatDubaiDate } from "@/lib/utils";
+import {
+  Banknote,
+  MapPin,
+  Phone,
+  Search,
+  Sparkles,
+  User,
+  UserPlus,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { cn, formatAED, formatDubaiDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/crm/page-header";
 import { EmptyState } from "@/components/crm/empty-state";
 import { FilterSheet } from "@/components/crm/filter-sheet";
 import { Pagination } from "@/components/crm/pagination";
@@ -44,6 +53,16 @@ interface CustomersWorkspaceProps {
   initialCountries: string[];
 }
 
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
 export function CustomersWorkspace({
   initialItems,
   initialTotal,
@@ -55,6 +74,7 @@ export function CustomersWorkspace({
   const [countries, setCountries] = React.useState<string[]>(initialCountries);
   const [search, setSearch] = React.useState("");
   const [country, setCountry] = React.useState("all");
+  const [dueOnly, setDueOnly] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(
     Math.max(1, Math.ceil(initialTotal / 20))
@@ -89,28 +109,78 @@ export function CustomersWorkspace({
     [search, country, page]
   );
 
+  const didMountRef = React.useRef(false);
   React.useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchCustomers({ q: search, c: country, p: page });
     }, 250);
     return () => clearTimeout(timer);
   }, [search, country, page, fetchCustomers]);
 
+  const displayedItems = React.useMemo(() => {
+    if (!dueOnly) return items;
+    return items.filter((c) => c.outstandingBalance > 0);
+  }, [items, dueOnly]);
+
+  const stats = React.useMemo(() => {
+    const uaeCount = items.filter((c) =>
+      ["uae", "united arab emirates"].includes(c.country.trim().toLowerCase())
+    ).length;
+    const gccCount = Math.max(0, items.length - uaeCount);
+    const repeatBuyers = items.filter((c) => c.totalOrders >= 2).length;
+    const repeatRate =
+      items.length > 0 ? Math.round((repeatBuyers / items.length) * 100) : 0;
+    const dueCustomers = items.filter((c) => c.outstandingBalance > 0);
+    const totalDue = dueCustomers.reduce(
+      (sum, c) => sum + c.outstandingBalance,
+      0
+    );
+    const totalSpend = items.reduce((sum, c) => sum + c.totalSpent, 0);
+    const totalOrdersCount = items.reduce((sum, c) => sum + c.totalOrders, 0);
+
+    return {
+      uaeCount,
+      gccCount,
+      repeatBuyers,
+      repeatRate,
+      dueCount: dueCustomers.length,
+      totalDue,
+      totalSpend,
+      totalOrdersCount,
+    };
+  }, [items]);
+
   const columns: ColumnDef<CustomerListItem>[] = [
     {
       key: "customer",
       header: "Customer",
       cell: (c) => (
-        <div>
-          <Link
-            href={`/customers/${c.id}`}
-            className="font-semibold text-foreground hover:text-brand-gold-deep transition-colors"
-          >
-            {c.fullName}
-          </Link>
-          <p className="font-mono text-xs text-muted-foreground">
-            {c.customerCode ?? "—"}
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
+            {getInitials(c.fullName) || "CU"}
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Link
+                href={`/customers/${c.id}`}
+                className="font-semibold text-foreground hover:text-[#543825] transition-colors truncate"
+              >
+                {c.fullName}
+              </Link>
+              {c.totalOrders >= 2 && (
+                <span className="inline-flex items-center rounded-full bg-[#D8F6FE] px-2 py-0.5 text-[10px] font-semibold text-[#18343B]">
+                  Repeat
+                </span>
+              )}
+            </div>
+            <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+              {c.customerCode ?? "—"}
+            </p>
+          </div>
         </div>
       ),
     },
@@ -118,9 +188,13 @@ export function CustomersWorkspace({
       key: "contact",
       header: "Contact",
       cell: (c) => (
-        <div className="text-xs">
-          <p className="font-mono text-foreground">{c.phone}</p>
-          {c.email && <p className="text-muted-foreground">{c.email}</p>}
+        <div className="text-xs space-y-0.5">
+          <p className="font-mono text-foreground tabular-nums">{c.phone}</p>
+          {c.email && (
+            <p className="text-muted-foreground truncate max-w-[200px]">
+              {c.email}
+            </p>
+          )}
         </div>
       ),
     },
@@ -128,10 +202,12 @@ export function CustomersWorkspace({
       key: "location",
       header: "Location",
       cell: (c) => (
-        <div className="text-xs">
-          <Badge variant="secondary">{c.country}</Badge>
+        <div className="text-xs space-y-1">
+          <Badge variant="secondary" className="text-[11px]">
+            {c.country}
+          </Badge>
           {c.city && (
-            <p className="mt-1 text-muted-foreground">
+            <p className="text-muted-foreground">
               {c.city}
               {c.area ? ` · ${c.area}` : ""}
             </p>
@@ -143,10 +219,14 @@ export function CustomersWorkspace({
       key: "orders",
       header: "Orders",
       cell: (c) => (
-        <div className="text-xs">
-          <p className="font-semibold text-foreground">{c.totalOrders}</p>
-          <p className="text-muted-foreground">
-            {c.lastOrderDate ? formatDubaiDate(c.lastOrderDate) : "No orders"}
+        <div className="text-xs space-y-0.5">
+          <p className="font-mono font-semibold text-foreground tabular-nums">
+            {c.totalOrders} order{c.totalOrders === 1 ? "" : "s"}
+          </p>
+          <p className="text-muted-foreground whitespace-nowrap">
+            {c.lastOrderDate
+              ? `Last: ${formatDubaiDate(c.lastOrderDate)}`
+              : "No orders"}
           </p>
         </div>
       ),
@@ -156,31 +236,35 @@ export function CustomersWorkspace({
       header: "Total Spent",
       className: "text-right",
       cell: (c) => (
-        <div className="text-right">
-          <p className="font-mono text-sm font-semibold text-foreground">
+        <div className="flex flex-col items-end gap-1">
+          <p className="font-mono text-sm font-semibold text-foreground tabular-nums">
             {formatAED(c.totalSpent)}
           </p>
-          {c.outstandingBalance > 0 && (
-            <p className="font-mono text-xs text-amber-700">
+          {c.outstandingBalance > 0 ? (
+            <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#78350F] tabular-nums">
               Due: {formatAED(c.outstandingBalance)}
-            </p>
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
+              Settled
+            </span>
           )}
         </div>
       ),
     },
     {
       key: "actions",
-      header: "",
+      header: "Action",
       className: "text-right",
       cell: (c) => (
         <Button
           asChild
           variant="outline"
           size="sm"
-          className="rounded-lg border-border/80 hover:border-brand-gold/50 hover:bg-accent/50"
+          className="h-8 rounded-lg px-3 text-xs border-[#D4C3BB] hover:bg-[#FAF2EE]"
         >
           <Link href={`/customers/${c.id}`}>
-            <Eye className="size-3.5 text-brand-gold-deep" />
+            <User className="size-3.5 text-[#543825]" />
             <span>Profile</span>
           </Link>
         </Button>
@@ -190,20 +274,106 @@ export function CustomersWorkspace({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Customers"
-        description={`${total} customer${total === 1 ? "" : "s"} · Independent UAE & GCC CRM directory.`}
-        actions={
-          <Button type="button" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" />
-            <span>Add Customer</span>
-          </Button>
-        }
-      />
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#F3DBCE] text-[#53443A]">
+            <Users className="size-5" />
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-foreground">
+                Customers
+              </h1>
+              <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
+                UAE &amp; GCC CRM
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {total} customer{total === 1 ? "" : "s"} · Independent UAE &amp;
+              GCC CRM directory.
+            </p>
+          </div>
+        </div>
 
-      {/* Search & Country Filter */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 sm:max-w-sm">
+        <Button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="bg-[#543825] text-white hover:bg-[#6E4F3A] self-start sm:self-auto"
+        >
+          <UserPlus className="size-4" />
+          <span>Add Customer</span>
+        </Button>
+      </div>
+
+      {/* 4 KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Total Customers</span>
+              <Users className="size-4 text-[#543825]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {total}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {stats.uaeCount} UAE · {stats.gccCount} GCC
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Repeat Buyers</span>
+              <Sparkles className="size-4 text-[#264349]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {stats.repeatBuyers}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {stats.repeatRate}% repeat rate
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Outstanding COD Due</span>
+              <Wallet className="size-4 text-[#B45309]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-[#B45309]">
+              {formatAED(stats.totalDue)}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {stats.dueCount} customer{stats.dueCount === 1 ? "" : "s"} with
+              balance due
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Total Customer Spend</span>
+              <Banknote className="size-4 text-[#15803D]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {formatAED(stats.totalSpend)}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Across {stats.totalOrdersCount} order
+              {stats.totalOrdersCount === 1 ? "" : "s"}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -212,15 +382,16 @@ export function CustomersWorkspace({
               setSearch(e.target.value);
             }}
             placeholder="Search by name, phone, or email..."
-            className="pl-9"
+            className="pl-9 rounded-lg h-10"
           />
         </div>
 
         <FilterSheet
           title="Filter Customers"
-          activeCount={country !== "all" ? 1 : 0}
+          activeCount={(country !== "all" ? 1 : 0) + (dueOnly ? 1 : 0)}
           onReset={() => {
             setCountry("all");
+            setDueOnly(false);
             setPage(1);
           }}
         >
@@ -253,6 +424,7 @@ export function CustomersWorkspace({
               setCountry(e.target.value);
             }}
             wrapperClassName="w-44"
+            className="rounded-lg h-10"
           >
             <option value="all">All Countries</option>
             {countries.map((c) => (
@@ -262,30 +434,50 @@ export function CustomersWorkspace({
             ))}
           </Select>
         </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setDueOnly((v) => !v)}
+          className={cn(
+            "h-10 rounded-lg px-3 text-xs gap-1.5 ml-auto",
+            dueOnly
+              ? "border-[#B45309] bg-[#FEF3C7] text-[#78350F] hover:bg-[#fde68a]"
+              : "border-[#D4C3BB]"
+          )}
+        >
+          <Wallet className="size-3.5" />
+          <span>Balance Due Only</span>
+        </Button>
       </div>
 
       {/* Responsive Table (Desktop) & Cards (Mobile) */}
       <div className={loading ? "opacity-70 transition-opacity" : ""}>
         <ResponsiveDataView
-          data={items}
+          data={displayedItems}
           keyExtractor={(c) => c.id}
           columns={columns}
           emptyState={
             <EmptyState
               icon={Users}
               title={
-                search || country !== "all"
+                search || country !== "all" || dueOnly
                   ? "No Matching Customers"
                   : "No Customers Yet"
               }
               description={
-                search || country !== "all"
-                  ? "Try clearing your search or country filter."
+                search || country !== "all" || dueOnly
+                  ? "Try clearing your search or filters."
                   : "Add your first UAE or GCC customer to start building independent CRM profiles."
               }
               action={
-                <Button type="button" onClick={() => setAddOpen(true)}>
-                  <Plus className="size-4" />
+                <Button
+                  type="button"
+                  onClick={() => setAddOpen(true)}
+                  className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                >
+                  <UserPlus className="size-4" />
                   <span>Add Customer</span>
                 </Button>
               }
@@ -293,16 +485,21 @@ export function CustomersWorkspace({
           }
           renderMobileCard={(c) => (
             <Link href={`/customers/${c.id}`} className="block">
-              <Card className="transition-colors hover:border-brand-gold/50">
+              <Card className="border-[#D4C3BB] transition-colors hover:border-[#543825]/40">
                 <CardContent className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-foreground truncate">
-                        {c.fullName}
-                      </p>
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        {c.customerCode ?? "—"}
-                      </p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
+                        {getInitials(c.fullName) || "CU"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground truncate">
+                          {c.fullName}
+                        </p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          {c.customerCode ?? "—"}
+                        </p>
+                      </div>
                     </div>
                     <Badge variant="secondary">{c.country}</Badge>
                   </div>
@@ -324,9 +521,16 @@ export function CustomersWorkspace({
                     <span className="text-muted-foreground">
                       {c.totalOrders} order{c.totalOrders === 1 ? "" : "s"}
                     </span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {formatAED(c.totalSpent)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {c.outstandingBalance > 0 && (
+                        <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#78350F]">
+                          Due: {formatAED(c.outstandingBalance)}
+                        </span>
+                      )}
+                      <span className="font-mono font-semibold text-foreground">
+                        {formatAED(c.totalSpent)}
+                      </span>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

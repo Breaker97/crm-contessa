@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { recordAuditLog } from "@/lib/services/audit.service";
+import { createPresignedDownloadUrl, isR2Configured } from "@/lib/storage/r2";
 
 const timelineNoteSchema = z.object({
   note: z.string().trim().max(2000).optional().default(""),
@@ -10,6 +10,11 @@ const timelineNoteSchema = z.object({
   fileName: z.string().trim().max(255).optional().nullable(),
   mimeType: z.string().trim().max(100).optional().nullable(),
 });
+
+function isSyntheticAdminId(id?: string | null): boolean {
+  if (!id) return true;
+  return id === "env-admin" || id.startsWith("admin_");
+}
 
 export async function POST(
   request: Request,
@@ -56,22 +61,57 @@ export async function POST(
       );
     }
 
-    await recordAuditLog({
-      adminId: session.sub !== "env-admin" ? session.sub : null,
-      action: "order.timeline_note",
-      entity: "Order",
-      entityId: orderId,
-      metadata: {
-        note,
-        r2Key,
-        fileName: parsed.data.fileName || null,
-        mimeType: parsed.data.mimeType || null,
-        author: session.email,
-        authorName: session.name,
+    const safeAdminId = isSyntheticAdminId(session.sub) ? null : session.sub;
+    const fileName = parsed.data.fileName || null;
+    const mimeType = parsed.data.mimeType || null;
+
+    const created = await db.auditLog.create({
+      data: {
+        adminId: safeAdminId,
+        action: "order.timeline_note",
+        entity: "Order",
+        entityId: orderId,
+        metadata: {
+          note,
+          r2Key,
+          fileName,
+          mimeType,
+          authorId: session.sub,
+          author: session.email,
+          authorEmail: session.email,
+          authorName: session.name,
+        },
       },
     });
 
-    return NextResponse.json({ ok: true }, { status: 201 });
+    let attachmentUrl: string | undefined;
+    if (r2Key && isR2Configured()) {
+      try {
+        attachmentUrl = await createPresignedDownloadUrl({
+          key: r2Key,
+          expiresInSeconds: 300,
+        });
+      } catch {
+        attachmentUrl = undefined;
+      }
+    }
+
+    const byUser = session.name ? ` · by ${session.name}` : "";
+    const entry = {
+      id: `aud-${created.id}`,
+      logId: created.id,
+      rawNote: note,
+      editable: true,
+      title: `${note || `Attachment added: ${fileName ?? "File"}`}${byUser}`,
+      detail: note && fileName ? `Attachment: ${fileName}` : undefined,
+      attachmentUrl,
+      attachmentName: fileName ?? undefined,
+      attachmentMime: mimeType ?? undefined,
+      tone: "default" as const,
+      at: created.createdAt.toISOString(),
+    };
+
+    return NextResponse.json({ ok: true, entry }, { status: 201 });
   } catch (err) {
     console.error("POST /api/orders/[id]/timeline error:", err);
     return NextResponse.json(

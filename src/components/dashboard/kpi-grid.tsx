@@ -1,10 +1,9 @@
 import {
+  Banknote,
   CalendarCheck,
   CheckCircle2,
-  Clock,
   CreditCard,
   Flame,
-  PackageCheck,
   Scissors,
   Shirt,
   ShoppingBag,
@@ -12,124 +11,154 @@ import {
 } from "lucide-react";
 import type { DashboardStats } from "@/types/crm";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { formatAED } from "@/lib/utils";
 
 interface KpiGridProps {
   stats: DashboardStats;
+  totalRevenueYtd?: number;
 }
 
-export function KpiGrid({ stats }: KpiGridProps) {
-  const cards = [
+export function KpiGrid({ stats, totalRevenueYtd = 0 }: KpiGridProps) {
+  const avgOrder =
+    stats.totalOrders > 0 ? totalRevenueYtd / stats.totalOrders : 0;
+
+  const opsCounters = [
     {
-      title: "Urgent Pieces",
-      value: stats.urgentPiecesCount,
-      hint: `${stats.urgentOrdersCount} active urgent order${stats.urgentOrdersCount === 1 ? "" : "s"}`,
-      icon: Flame,
-      tone: stats.urgentPiecesCount > 0 ? ("danger" as const) : undefined,
-    },
-    {
-      title: "Total Orders",
+      label: "Total Orders",
       value: stats.totalOrders,
       hint: "All CRM orders",
       icon: ShoppingBag,
-      accent: true,
+      iconClass: "text-[#543825]",
     },
     {
-      title: "Today's Orders",
-      value: stats.todaysOrders,
-      hint: "Dubai time",
-      icon: CalendarCheck,
-    },
-    {
-      title: "Total Customers",
-      value: stats.totalCustomers,
-      hint: "UAE & GCC profiles",
-      icon: Users,
-    },
-    {
-      title: "Total Products",
-      value: stats.totalProducts,
-      hint: "Active catalogue",
-      icon: Shirt,
-    },
-    {
-      title: "Pending Payments",
-      value: stats.pendingPayments,
-      hint: "Awaiting settlement",
-      icon: CreditCard,
-      tone: "warning" as const,
-    },
-    {
-      title: "Processing Orders",
+      label: "Processing",
       value: stats.processingOrders,
       hint: "Confirmed & tailoring",
       icon: Scissors,
+      iconClass: "text-[#6C5B51]",
     },
     {
-      title: "Ready to Ship",
-      value: stats.readyToShip,
-      hint: "Awaiting courier",
-      icon: PackageCheck,
-      tone: "info" as const,
-    },
-    {
-      title: "Delivered Orders",
+      label: "Delivered",
       value: stats.deliveredOrders,
       hint: "Completed deliveries",
       icon: CheckCircle2,
-      tone: "success" as const,
+      iconClass: "text-[#15803D]",
+    },
+    {
+      label: "Customers",
+      value: stats.totalCustomers,
+      hint: "UAE & GCC profiles",
+      icon: Users,
+      iconClass: "text-[#543825]",
+    },
+    {
+      label: "Products",
+      value: stats.totalProducts,
+      hint: "Active catalogue",
+      icon: Shirt,
+      iconClass: "text-[#6C5B51]",
     },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
-      {cards.map((item) => {
-        const Icon = item.icon;
-        return (
-          <Card
-            key={item.title}
-            className={cn(
-              "group relative overflow-hidden transition-all hover:shadow-sm hover:border-brand-gold/40",
-              item.accent && "border-brand-gold/35 bg-gradient-to-br from-card to-accent/45"
-            )}
-          >
-            <CardContent className="p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
-                    {item.title}
-                  </p>
-                  <p className="font-mono text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                    {item.value}
-                  </p>
-                </div>
-                <div
-                  className={cn(
-                    "flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-xl border transition-colors",
-                    item.accent
-                      ? "border-brand-gold/30 bg-brand-gold/10 text-brand-gold-deep"
-                      : item.tone === "danger"
-                        ? "border-rose-200 bg-rose-50 text-rose-700"
-                        : item.tone === "warning"
-                          ? "border-amber-200 bg-amber-50 text-amber-700"
-                          : item.tone === "info"
-                            ? "border-sky-200 bg-sky-50 text-sky-700"
-                            : item.tone === "success"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-border bg-secondary/60 text-foreground"
-                  )}
-                >
-                  <Icon className="size-4 sm:size-5" />
-                </div>
-              </div>
-              <p className="mt-2.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Clock className="size-3 opacity-60" />
-                <span className="truncate">{item.hint}</span>
+    <div className="space-y-4">
+      {/* Primary KPI Strip (4 high-signal cards) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Total Revenue (YTD)</span>
+              <Banknote className="size-4 text-[#15803D]" />
+            </div>
+            <div>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {formatAED(totalRevenueYtd)}
               </p>
-            </CardContent>
-          </Card>
-        );
-      })}
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {stats.totalOrders} order{stats.totalOrders === 1 ? "" : "s"} ·
+                Avg {formatAED(avgOrder)}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Urgent Pieces</span>
+              <Flame className="size-4 text-[#B91C1C]" />
+            </div>
+            <div>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-[#B91C1C]">
+                {stats.urgentPiecesCount}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {stats.urgentOrdersCount} active urgent order
+                {stats.urgentOrdersCount === 1 ? "" : "s"}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Pending Payments</span>
+              <CreditCard className="size-4 text-[#B45309]" />
+            </div>
+            <div>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-[#B45309]">
+                {stats.pendingPayments}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Awaiting settlement
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Today&apos;s Orders</span>
+              <CalendarCheck className="size-4 text-[#543825]" />
+            </div>
+            <div>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {stats.todaysOrders}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Dubai time (GST)
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Atelier Operations & Catalogue Snapshot (6 compact counters) */}
+      <div className="rounded-xl border border-[#D4C3BB] bg-card shadow-xs overflow-hidden">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[#D4C3BB]/70">
+          {opsCounters.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.label} className="p-4 space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
+                    {item.label}
+                  </span>
+                  <Icon className={`size-4 shrink-0 ${item.iconClass}`} />
+                </div>
+                <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                  {item.value}
+                </p>
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {item.hint}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

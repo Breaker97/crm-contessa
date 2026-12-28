@@ -311,15 +311,17 @@ export function AppShell({
             )}
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setCreateOrderOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="size-4" />
-            <span>New Order</span>
-          </Button>
+          {pathname !== "/orders" && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCreateOrderOpen(true)}
+              className="gap-1.5"
+            >
+              <Plus className="size-4" />
+              <span>New Order</span>
+            </Button>
+          )}
         </header>
 
         {/* Page Content */}
