@@ -89,6 +89,9 @@ export function ProductsWorkspace({
     Math.max(1, Math.ceil(initialTotal / 24))
   );
   const [syncing, setSyncing] = React.useState(false);
+  const [syncProgressText, setSyncProgressText] = React.useState<string | null>(
+    null
+  );
   const [addOpen, setAddOpen] = React.useState(false);
   const [showErrors, setShowErrors] = React.useState(false);
 
@@ -121,35 +124,90 @@ export function ProductsWorkspace({
 
   async function handleManualSync() {
     setSyncing(true);
+    setSyncProgressText("Starting...");
     try {
-      const res = await fetch("/api/products/sync", { method: "POST" });
-      const data = await res.json();
-      if (data.syncLog) {
-        const statusRes = await fetch("/api/products/sync");
-        const statusData = await statusRes.json();
-        if (statusRes.ok) {
-          setSyncSummary({
-            latestLog: statusData.latestLog,
-            totalShopifyProducts: statusData.totalShopifyProducts,
-            shopifyStoreTotal: statusData.shopifyStoreTotal,
-            balanceToSync: statusData.balanceToSync,
-            syncPercent: statusData.syncPercent,
+      let offset = 0;
+      let syncLogId: string | undefined;
+      let done = false;
+      let finalLog: SyncLogSnapshot | null = null;
+
+      while (!done) {
+        const res = await fetch("/api/products/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ offset, limit: 35, syncLogId }),
+        });
+
+        const raw = await res.text();
+        let data: {
+          ok?: boolean;
+          done?: boolean;
+          nextOffset?: number;
+          totalFetched?: number;
+          syncLog?: SyncLogSnapshot;
+          error?: string;
+        } = {};
+        if (raw) {
+          try {
+            data = JSON.parse(raw) as typeof data;
+          } catch {
+            data = {};
+          }
+        }
+
+        if (!res.ok || data.syncLog?.status === "FAILED") {
+          if (data.syncLog) {
+            finalLog = data.syncLog;
+          }
+          toast({
+            tone: "error",
+            title: "Shopify Sync Failed",
+            description:
+              data.error ?? `Sync stopped (HTTP ${res.status}). Check details below.`,
           });
+          setShowErrors(true);
+          break;
+        }
+
+        finalLog = data.syncLog ?? null;
+        syncLogId = data.syncLog?.id ?? syncLogId;
+        done = Boolean(data.done);
+        offset = data.nextOffset ?? offset + 35;
+
+        const totalFetched = data.totalFetched ?? 0;
+        if (totalFetched > 0) {
+          setSyncProgressText(
+            `${Math.min(offset, totalFetched)} / ${totalFetched}`
+          );
+          setSyncSummary((prev) => ({
+            ...prev,
+            latestLog: finalLog ?? prev.latestLog,
+            shopifyStoreTotal: totalFetched,
+            syncPercent: Math.min(
+              100,
+              Math.round((Math.min(offset, totalFetched) / totalFetched) * 100)
+            ),
+          }));
         }
       }
 
-      if (!res.ok || data.syncLog?.status === "FAILED") {
-        toast({
-          tone: "error",
-          title: "Shopify Sync Failed",
-          description: "Check sync error details below.",
+      const statusRes = await fetch("/api/products/sync");
+      if (statusRes.ok) {
+        const statusData = await statusRes.json();
+        setSyncSummary({
+          latestLog: statusData.latestLog,
+          totalShopifyProducts: statusData.totalShopifyProducts,
+          shopifyStoreTotal: statusData.shopifyStoreTotal,
+          balanceToSync: statusData.balanceToSync,
+          syncPercent: statusData.syncPercent,
         });
-        setShowErrors(true);
-      } else {
+      }
+
+      if (done && finalLog) {
         toast({
           tone: "success",
           title: "Shopify Products Synced",
-          description: `Fetched ${data.syncLog.totalFetched} products (${data.syncLog.createdCount} new, ${data.syncLog.updatedCount} updated, ${data.syncLog.archivedCount} archived).`,
+          description: `Fetched ${finalLog.totalFetched} products (${finalLog.createdCount} new, ${finalLog.updatedCount} updated, ${finalLog.archivedCount} archived).`,
         });
         fetchProducts({ q: search, src: sourceType, st: status, p: 1 });
         router.refresh();
@@ -162,6 +220,7 @@ export function ProductsWorkspace({
       });
     } finally {
       setSyncing(false);
+      setSyncProgressText(null);
     }
   }
 
@@ -186,7 +245,13 @@ export function ProductsWorkspace({
               <RefreshCw
                 className={`size-4 ${syncing ? "animate-spin" : ""}`}
               />
-              <span>{syncing ? "Syncing..." : "Sync Catalogue"}</span>
+              <span>
+                {syncing
+                  ? syncProgressText
+                    ? `Syncing ${syncProgressText}...`
+                    : "Syncing..."
+                  : "Sync Catalogue"}
+              </span>
             </Button>
             <Button type="button" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" />

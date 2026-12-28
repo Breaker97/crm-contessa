@@ -5,18 +5,37 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Clock,
   Copy,
   CreditCard,
+  Crown,
+  Edit3,
   ExternalLink,
   FileText,
+  Flame,
+  Gift,
   Link2,
   MapPin,
   MessageSquare,
+  PackageCheck,
+  Plus,
   Printer,
   Scissors,
-  Truck,
+  Search,
+  Shirt,
+  Sparkles,
+  Tag,
+  Trash2,
   User,
 } from "lucide-react";
+
+const CUSTOM_LABEL_PRESETS = [
+  { value: "VIP", label: "VIP", icon: Crown },
+  { value: "Top Urgent", label: "Top Urgent", icon: Flame },
+  { value: "Bridal", label: "Bridal", icon: Sparkles },
+  { value: "Alteration", label: "Alteration", icon: Scissors },
+  { value: "Gift", label: "Gift", icon: Gift },
+] as const;
 import { formatAED, formatDubaiDate, getDeliveryCountdown } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +67,8 @@ export interface OrderDetailData {
   vatAmount: number;
   shippingFee: number;
   totalAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
   tailoringNotes: string | null;
   internalNotes: string | null;
   isUrgent: boolean;
@@ -75,6 +96,9 @@ export interface OrderDetailData {
   } | null;
   items: {
     id: string;
+    productId?: string | null;
+    variantId?: string | null;
+    imageUrl?: string | null;
     titleSnapshot: string;
     skuSnapshot: string | null;
     sizeSnapshot: string | null;
@@ -113,6 +137,34 @@ function mapStatus(status: string): StatusTone {
   }
 }
 
+interface CatalogProductOption {
+  id: string;
+  title: string;
+  sku: string | null;
+  basePrice: number;
+  imageUrl: string | null;
+  variants: {
+    id: string;
+    title: string;
+    sku: string | null;
+    size: string | null;
+    color: string | null;
+    price: number;
+  }[];
+}
+
+interface EditableOrderItem {
+  productId: string | null;
+  variantId: string | null;
+  imageUrl: string | null;
+  titleSnapshot: string;
+  skuSnapshot: string | null;
+  sizeSnapshot: string;
+  colorSnapshot: string;
+  quantity: number;
+  unitPrice: number;
+}
+
 export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -126,11 +178,41 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     order.customLabel ?? ""
   );
   const [savingPriority, setSavingPriority] = React.useState(false);
+  const [editingPriority, setEditingPriority] = React.useState(false);
+  const [editingItems, setEditingItems] = React.useState(false);
+  const [savingItems, setSavingItems] = React.useState(false);
+  const [catalogProducts, setCatalogProducts] = React.useState<
+    CatalogProductOption[]
+  >([]);
+  const [productSearch, setProductSearch] = React.useState("");
+  const [draftItems, setDraftItems] = React.useState<EditableOrderItem[]>(() =>
+    order.items.map((it) => ({
+      productId: it.productId ?? null,
+      variantId: it.variantId ?? null,
+      imageUrl: it.imageUrl ?? null,
+      titleSnapshot: it.titleSnapshot,
+      skuSnapshot: it.skuSnapshot,
+      sizeSnapshot: it.sizeSnapshot ?? "",
+      colorSnapshot: it.colorSnapshot ?? "",
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+    }))
+  );
+  const [draftDiscount, setDraftDiscount] = React.useState(
+    String(order.discountAmount)
+  );
+  const [draftShipping, setDraftShipping] = React.useState(
+    String(order.shippingFee)
+  );
   const [updatingStatus, setUpdatingStatus] = React.useState(false);
   const [generatingInvoice, setGeneratingInvoice] = React.useState(false);
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
   const [shipOpen, setShipOpen] = React.useState(false);
+  const [paymobDialogOpen, setPaymobDialogOpen] = React.useState(false);
+  const [paymobCustomAmount, setPaymobCustomAmount] = React.useState(
+    String(order.pendingAmount > 0 ? order.pendingAmount : order.totalAmount)
+  );
   const [generatingPaymob, setGeneratingPaymob] = React.useState(false);
   const [paymobInfo, setPaymobInfo] = React.useState<{
     url: string;
@@ -166,16 +248,143 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
       }
       toast({
         tone: "success",
-        title: "Priority & Label Saved",
+        title: "Order Details Saved",
         description: isUrgent
           ? "Marked as URGENT with 9:00 AM WhatsApp reminder scheduled."
           : "Order delivery details updated.",
       });
+      setEditingPriority(false);
       router.refresh();
     } finally {
       setSavingPriority(false);
     }
   }
+
+  async function handleStartEditItems() {
+    setDraftItems(
+      order.items.map((it) => ({
+        productId: it.productId ?? null,
+        variantId: it.variantId ?? null,
+        imageUrl: it.imageUrl ?? null,
+        titleSnapshot: it.titleSnapshot,
+        skuSnapshot: it.skuSnapshot,
+        sizeSnapshot: it.sizeSnapshot ?? "",
+        colorSnapshot: it.colorSnapshot ?? "",
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+      }))
+    );
+    setDraftDiscount(String(order.discountAmount));
+    setDraftShipping(String(order.shippingFee));
+    setProductSearch("");
+    setEditingItems(true);
+
+    if (catalogProducts.length === 0) {
+      try {
+        const res = await fetch("/api/orders/options");
+        const data = await res.json();
+        if (res.ok && data.products) {
+          setCatalogProducts(data.products);
+        }
+      } catch {
+        // Non-blocking: admin can still add custom items
+      }
+    }
+  }
+
+  function handleAddCatalogProduct(prod: CatalogProductOption) {
+    const firstVar = prod.variants[0];
+    setDraftItems((prev) => [
+      ...prev,
+      {
+        productId: prod.id,
+        variantId: firstVar?.id ?? null,
+        imageUrl: prod.imageUrl,
+        titleSnapshot: prod.title,
+        skuSnapshot: firstVar?.sku ?? prod.sku ?? null,
+        sizeSnapshot: firstVar?.size ?? "",
+        colorSnapshot: firstVar?.color ?? "",
+        quantity: 1,
+        unitPrice: firstVar?.price ?? prod.basePrice,
+      },
+    ]);
+    setProductSearch("");
+  }
+
+  async function handleSaveOrderItems() {
+    if (draftItems.length === 0) {
+      toast({
+        tone: "error",
+        title: "At least one item required",
+        description: "Add at least one product before saving.",
+      });
+      return;
+    }
+
+    setSavingItems(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          discountAmount: Math.max(0, Number(draftDiscount || 0)),
+          shippingFee: Math.max(0, Number(draftShipping || 0)),
+          items: draftItems.map((it) => ({
+            productId: it.productId,
+            variantId: it.variantId,
+            titleSnapshot: it.titleSnapshot,
+            skuSnapshot: it.skuSnapshot,
+            sizeSnapshot: it.sizeSnapshot || null,
+            colorSnapshot: it.colorSnapshot || null,
+            quantity: Math.max(1, it.quantity),
+            unitPrice: Math.max(0, it.unitPrice),
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Update Failed",
+          description: data.error ?? "Unable to update order items.",
+        });
+        return;
+      }
+      toast({
+        tone: "success",
+        title: "Order Updated",
+        description: "Items and order total have been recalculated.",
+      });
+      setEditingItems(false);
+      router.refresh();
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to save order changes.",
+      });
+    } finally {
+      setSavingItems(false);
+    }
+  }
+
+  const editSubtotal = Number(
+    draftItems
+      .reduce((sum, it) => sum + it.quantity * it.unitPrice, 0)
+      .toFixed(2)
+  );
+  const editDiscount = Math.min(
+    editSubtotal,
+    Math.max(0, Number(draftDiscount || 0))
+  );
+  const editTaxable = Math.max(0, editSubtotal - editDiscount);
+  const editVat = Number((editTaxable * 0.05).toFixed(2));
+  const editShipping = Math.max(0, Number(draftShipping || 0));
+  const editTotal = Number((editTaxable + editVat + editShipping).toFixed(2));
+  const editPending = Math.max(
+    0,
+    Number((editTotal - order.paidAmount).toFixed(2))
+  );
 
   async function handleStatusChange(nextStatus: string) {
     setStatus(nextStatus);
@@ -234,11 +443,15 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     }
   }
 
-  async function handleGeneratePaymobLink() {
+  async function handleGeneratePaymobLink(amountAed?: number) {
     setGeneratingPaymob(true);
     try {
       const res = await fetch(`/api/orders/${order.id}/paymob`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          amountAed !== undefined ? { amountAed } : {}
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -250,6 +463,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         return;
       }
       setPaymobInfo({ url: data.checkoutUrl, amountAed: data.amountAed });
+      setPaymobDialogOpen(false);
       toast({
         tone: "success",
         title: "Paymob Link Ready",
@@ -268,118 +482,156 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <Link
-            href="/orders"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" />
-            <span>Back to Orders</span>
-          </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-mono text-2xl font-semibold tracking-tight text-foreground">
-              {order.orderNumber}
-            </h1>
-            <StatusBadge status={mapStatus(status)} label={status} />
-            {isUrgent && <Badge variant="danger">URGENT</Badge>}
-            {customLabel && <Badge variant="gold">{customLabel}</Badge>}
-            {countdown && (
-              <Badge variant={countdown.isUrgentSoon ? "warning" : "secondary"}>
-                {countdown.label}
-              </Badge>
-            )}
-            <Badge variant="secondary">{order.source}</Badge>
+      {/* Luxury Atelier Header Card */}
+      <div className="rounded-2xl border border-border bg-card/90 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <Link
+              href="/orders"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Back to Orders</span>
+            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-mono text-2xl font-semibold tracking-tight text-foreground">
+                {order.orderNumber}
+              </h1>
+              <StatusBadge status={mapStatus(status)} label={status} />
+              {isUrgent && (
+                <Badge variant="danger" className="gap-1">
+                  <Flame className="size-3" />
+                  <span>URGENT</span>
+                </Badge>
+              )}
+              {customLabel && (
+                <Badge variant="gold" className="gap-1">
+                  <Crown className="size-3" />
+                  <span>{customLabel}</span>
+                </Badge>
+              )}
+              {countdown && (
+                <Badge
+                  variant={countdown.isUrgentSoon ? "warning" : "secondary"}
+                  className="gap-1"
+                >
+                  <Clock className="size-3" />
+                  <span>{countdown.label}</span>
+                </Badge>
+              )}
+              <Badge variant="secondary">{order.source}</Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Ordered {formatDubaiDate(order.orderedAt)} · Currency:{" "}
+              {order.currency}
+            </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Ordered {formatDubaiDate(order.orderedAt)} · Currency: {order.currency}
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label="Update order status"
-            value={status}
-            disabled={updatingStatus}
-            onChange={(e) => handleStatusChange(e.target.value)}
-            wrapperClassName="w-44"
-          >
-            <option value="PENDING">PENDING</option>
-            <option value="CONFIRMED">CONFIRMED</option>
-            <option value="PROCESSING">PROCESSING</option>
-            <option value="TAILORING">TAILORING</option>
-            <option value="READY_TO_SHIP">READY TO SHIP</option>
-            <option value="SHIPPED">SHIPPED</option>
-            <option value="DELIVERED">DELIVERED</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </Select>
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <Select
+              aria-label="Update order status"
+              value={status}
+              disabled={updatingStatus}
+              onChange={(e) => handleStatusChange(e.target.value)}
+              wrapperClassName="w-40"
+            >
+              <option value="PENDING">PENDING</option>
+              <option value="CONFIRMED">CONFIRMED</option>
+              <option value="PROCESSING">PROCESSING</option>
+              <option value="TAILORING">TAILORING</option>
+              <option value="READY_TO_SHIP">READY TO SHIP</option>
+              <option value="SHIPPED">SHIPPED</option>
+              <option value="DELIVERED">DELIVERED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </Select>
 
-          {activeInvoice ? (
+            {activeInvoice ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="transition-all active:scale-[0.98]"
+                onClick={() => setInvoiceOpen(true)}
+              >
+                <FileText className="size-3.5" />
+                <span>View Invoice</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="gold"
+                className="transition-all active:scale-[0.98] shadow-xs"
+                disabled={generatingInvoice}
+                onClick={handleGenerateInvoice}
+              >
+                <FileText className="size-3.5" />
+                <span>{generatingInvoice ? "Generating..." : "Invoice"}</span>
+              </Button>
+            )}
             <Button
               type="button"
+              size="sm"
+              variant="default"
+              className="transition-all active:scale-[0.98] shadow-xs"
+              onClick={() => setPaymentOpen(true)}
+            >
+              <CreditCard className="size-3.5" />
+              <span>Record Payment</span>
+            </Button>
+            {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="transition-all active:scale-[0.98]"
+                disabled={generatingPaymob}
+                onClick={() => {
+                  const maxDue =
+                    order.pendingAmount > 0
+                      ? order.pendingAmount
+                      : order.totalAmount;
+                  setPaymobCustomAmount(maxDue.toFixed(2));
+                  setPaymobDialogOpen(true);
+                }}
+              >
+                <Link2 className="size-3.5 text-brand-gold-deep" />
+                <span>
+                  {generatingPaymob ? "Creating..." : "Paymob Link"}
+                </span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
               variant="outline"
-              onClick={() => setInvoiceOpen(true)}
+              className="border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent transition-all active:scale-[0.98]"
+              onClick={() => setShipOpen(true)}
             >
-              <FileText className="size-4" />
-              <span>View Invoice</span>
+              <PackageCheck className="size-3.5 text-brand-gold-deep" />
+              <span>Fulfill Order</span>
             </Button>
-          ) : (
             <Button
+              asChild
               type="button"
-              variant="gold"
-              disabled={generatingInvoice}
-              onClick={handleGenerateInvoice}
-            >
-              <FileText className="size-4" />
-              <span>
-                {generatingInvoice ? "Generating..." : "Generate Invoice"}
-              </span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => setPaymentOpen(true)}
-          >
-            <CreditCard className="size-4" />
-            <span>Record Payment</span>
-          </Button>
-          {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
-            <Button
-              type="button"
+              size="sm"
               variant="outline"
-              disabled={generatingPaymob}
-              onClick={handleGeneratePaymobLink}
+              className="transition-all active:scale-[0.98]"
             >
-              <Link2 className="size-4 text-brand-gold-deep" />
-              <span>
-                {generatingPaymob ? "Creating Link..." : "Paymob Link"}
-              </span>
+              <a
+                href={`https://wa.me/${(
+                  order.customer.whatsapp || order.customer.phone
+                ).replace(/\D/g, "")}?text=${encodeURIComponent(
+                  `Hello ${order.customer.fullName.split(" ")[0]}, update on your Contessa Collection order ${order.orderNumber} (${formatAED(order.totalAmount)}): current status is ${status}.`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageSquare className="size-3.5 text-emerald-700" />
+                <span>WhatsApp</span>
+              </a>
             </Button>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShipOpen(true)}
-          >
-            <Truck className="size-4" />
-            <span>Dispatch</span>
-          </Button>
-          <Button asChild type="button" variant="outline">
-            <a
-              href={`https://wa.me/${(
-                order.customer.whatsapp || order.customer.phone
-              ).replace(/\D/g, "")}?text=${encodeURIComponent(
-                `Hello ${order.customer.fullName.split(" ")[0]}, update on your Contessa Collection order ${order.orderNumber} (${formatAED(order.totalAmount)}): current status is ${status}.`
-              )}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <MessageSquare className="size-4 text-emerald-700" />
-              <span>WhatsApp</span>
-            </a>
-          </Button>
+          </div>
         </div>
       </div>
 
@@ -437,194 +689,707 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         </Card>
       )}
 
-      {/* Priority, Delivery Date & Custom Label */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Priority, Delivery Date &amp; Custom Label
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-4 sm:items-end">
-          <div className="space-y-1.5">
-            <Label htmlFor="od-deliv">Expected Delivery Date</Label>
-            <DateInput
-              id="od-deliv"
-              value={expectedDeliveryDate}
-              onChange={setExpectedDeliveryDate}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="od-label">Custom Label</Label>
-            <Input
-              id="od-label"
-              placeholder="Bridal, VIP, Alteration..."
-              value={customLabel}
-              onChange={(e) => setCustomLabel(e.target.value)}
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm font-medium pb-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isUrgent}
-              onChange={(e) => setIsUrgent(e.target.checked)}
-              className="size-4 accent-rose-600"
-            />
-            <span className="text-rose-700">Urgent Order</span>
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={savingPriority}
-            onClick={handleSavePriority}
-          >
-            {savingPriority ? "Saving..." : "Save Priority"}
-          </Button>
-        </CardContent>
-      </Card>
+      {/* Shopify-style 2-Column Order Detail Layout */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+        {/* Left Column: Items & Totals */}
+        <div className="space-y-5 lg:col-span-8">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <CardTitle className="text-base">
+                Order Items (
+                {editingItems ? draftItems.length : order.items.length})
+              </CardTitle>
+              {order.status !== "CANCELLED" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-xs"
+                  onClick={() => {
+                    if (editingItems) {
+                      setEditingItems(false);
+                    } else {
+                      handleStartEditItems();
+                    }
+                  }}
+                >
+                  <Edit3 className="size-3.5" />
+                  <span>{editingItems ? "Cancel Edit" : "Edit Order"}</span>
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!editingItems ? (
+                <>
+                  <div className="divide-y divide-border">
+                    {order.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-4 py-3 first:pt-0"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {item.imageUrl ? (
+                            <div className="relative group/img shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.imageUrl}
+                                alt={item.titleSnapshot}
+                                className="size-16 rounded-xl object-cover border border-border cursor-zoom-in transition-transform duration-150 group-hover/img:scale-105"
+                              />
+                              <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-2xl border border-border bg-card p-2 shadow-2xl opacity-0 scale-95 transition-all duration-150 md:block group-hover/img:opacity-100 group-hover/img:scale-100">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.titleSnapshot}
+                                  className="h-60 w-full rounded-xl object-cover"
+                                />
+                                <p className="mt-1.5 truncate px-1 text-xs font-medium text-foreground">
+                                  {item.titleSnapshot}
+                                </p>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex size-16 items-center justify-center rounded-xl bg-secondary text-muted-foreground border border-border shrink-0">
+                              <Shirt className="size-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="text-sm font-semibold text-foreground truncate">
+                              {item.titleSnapshot}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              Qty: {item.quantity} ·{" "}
+                              {formatAED(item.unitPrice)} each
+                              {item.sizeSnapshot
+                                ? ` · Size: ${item.sizeSnapshot}`
+                                : ""}
+                              {item.colorSnapshot
+                                ? ` · Colour: ${item.colorSnapshot}`
+                                : ""}
+                              {item.skuSnapshot
+                                ? ` · SKU: ${item.skuSnapshot}`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-mono text-sm font-semibold text-foreground shrink-0">
+                          {formatAED(item.totalPrice)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
 
-      {/* Customer & Delivery */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <User className="size-4 text-brand-gold-deep" />
-              Customer
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5 text-sm">
-            <Link
-              href={`/customers/${order.customer.id}`}
-              className="font-semibold text-foreground hover:text-brand-gold-deep"
-            >
-              {order.customer.fullName}
-            </Link>
-            <p className="font-mono text-xs text-muted-foreground">
-              {order.customer.phone}
-            </p>
-            {order.customer.email && (
-              <p className="text-xs text-muted-foreground">
-                {order.customer.email}
-              </p>
-            )}
-          </CardContent>
-        </Card>
+                  {order.tailoringNotes && (
+                    <div className="rounded-xl bg-accent/50 border border-brand-gold/25 p-3.5 text-xs space-y-1">
+                      <p className="flex items-center gap-1.5 font-semibold text-brand-gold-deep">
+                        <Scissors className="size-3.5" />
+                        Tailoring Notes
+                      </p>
+                      <p className="text-foreground whitespace-pre-wrap">
+                        {order.tailoringNotes}
+                      </p>
+                    </div>
+                  )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <MapPin className="size-4 text-brand-gold-deep" />
-              Delivery Address
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            {order.shippingAddress ? (
-              <>
-                <p className="font-medium text-foreground">
-                  {order.shippingAddress.emirate},{" "}
-                  {order.shippingAddress.country}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    order.shippingAddress.building,
-                    order.shippingAddress.street,
-                    order.shippingAddress.area,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </p>
-                {order.shippingAddress.instructions && (
-                  <p className="text-xs text-muted-foreground">
-                    Note: {order.shippingAddress.instructions}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                No shipping address attached.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                  <div className="border-t border-border pt-4 space-y-1.5 text-sm max-w-xs ml-auto">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span className="font-mono">
+                        {formatAED(order.subtotal)}
+                      </span>
+                    </div>
+                    {order.discountAmount > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Discount</span>
+                        <span className="font-mono">
+                          -{formatAED(order.discountAmount)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>UAE VAT (5%)</span>
+                      <span className="font-mono">
+                        {formatAED(order.vatAmount)}
+                      </span>
+                    </div>
+                    {order.shippingFee > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Shipping</span>
+                        <span className="font-mono">
+                          {formatAED(order.shippingFee)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
+                      <span>Total</span>
+                      <span className="font-mono text-base">
+                        {formatAED(order.totalAmount)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-emerald-700 text-xs font-medium pt-1">
+                      <span>Already Paid</span>
+                      <span className="font-mono">
+                        {formatAED(order.paidAmount)}
+                      </span>
+                    </div>
+                    <div
+                      className={`flex justify-between text-xs font-semibold ${
+                        order.pendingAmount > 0
+                          ? "text-amber-800"
+                          : "text-emerald-700"
+                      }`}
+                    >
+                      <span>Pending Balance</span>
+                      <span className="font-mono">
+                        {formatAED(order.pendingAmount)}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-4">
+                  {/* Search & Add Product */}
+                  <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-3">
+                    <Label className="text-xs font-semibold">
+                      Add Product to Order
+                    </Label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          placeholder="Search model # or product name..."
+                          className="pl-9"
+                          value={productSearch}
+                          onChange={(e) => setProductSearch(e.target.value)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setDraftItems((prev) => [
+                            ...prev,
+                            {
+                              productId: null,
+                              variantId: null,
+                              imageUrl: null,
+                              titleSnapshot: "Custom Item",
+                              skuSnapshot: null,
+                              sizeSnapshot: "",
+                              colorSnapshot: "",
+                              quantity: 1,
+                              unitPrice: 0,
+                            },
+                          ])
+                        }
+                      >
+                        <Plus className="size-3.5" />
+                        <span>Custom</span>
+                      </Button>
+                    </div>
 
-      {/* Items & Financials */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Order Items ({order.items.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="divide-y divide-border">
-            {order.items.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-4 py-3 first:pt-0"
-              >
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-foreground">
-                    {item.titleSnapshot}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Qty: {item.quantity}
-                    {item.sizeSnapshot ? ` · Size: ${item.sizeSnapshot}` : ""}
-                    {item.colorSnapshot
-                      ? ` · Colour: ${item.colorSnapshot}`
-                      : ""}
-                    {item.skuSnapshot ? ` · SKU: ${item.skuSnapshot}` : ""}
-                  </p>
+                    {productSearch.trim().length > 0 && (
+                      <div className="max-h-52 overflow-y-auto rounded-xl border border-border bg-card divide-y divide-border shadow-md">
+                        {catalogProducts
+                          .filter((p) => {
+                            const q = productSearch.trim().toLowerCase();
+                            return (
+                              p.title.toLowerCase().includes(q) ||
+                              (p.sku && p.sku.toLowerCase().includes(q)) ||
+                              p.variants.some(
+                                (v) => v.sku && v.sku.toLowerCase().includes(q)
+                              )
+                            );
+                          })
+                          .slice(0, 15)
+                          .map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => handleAddCatalogProduct(p)}
+                              className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-secondary/70 cursor-pointer"
+                            >
+                              {p.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={p.imageUrl}
+                                  alt={p.title}
+                                  className="size-10 rounded-lg object-cover border border-border shrink-0"
+                                />
+                              ) : (
+                                <div className="flex size-10 items-center justify-center rounded-lg bg-secondary text-muted-foreground shrink-0">
+                                  <Shirt className="size-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold truncate">
+                                  {p.title}
+                                </p>
+                                <p className="font-mono text-[11px] text-muted-foreground">
+                                  {formatAED(p.basePrice)}
+                                </p>
+                              </div>
+                              <Plus className="size-4 text-brand-gold-deep shrink-0" />
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Editable Items List */}
+                  <div className="space-y-2.5">
+                    {draftItems.map((it, idx) => {
+                      const prod = it.productId
+                        ? catalogProducts.find((p) => p.id === it.productId)
+                        : undefined;
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-border bg-background/60 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Input
+                              value={it.titleSnapshot}
+                              onChange={(e) =>
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, titleSnapshot: e.target.value }
+                                      : row
+                                  )
+                                )
+                              }
+                              placeholder="Item title *"
+                              className="h-8 text-xs font-semibold"
+                            />
+                            {draftItems.length > 1 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 px-2 text-rose-600 hover:text-rose-700"
+                                onClick={() =>
+                                  setDraftItems((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            )}
+                          </div>
+
+                          {prod && prod.variants.length > 1 && (
+                            <Select
+                              value={it.variantId ?? ""}
+                              onChange={(e) => {
+                                const v = prod.variants.find(
+                                  (vr) => vr.id === e.target.value
+                                );
+                                if (!v) return;
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          variantId: v.id,
+                                          skuSnapshot: v.sku,
+                                          sizeSnapshot: v.size ?? "",
+                                          colorSnapshot: v.color ?? "",
+                                          unitPrice: v.price,
+                                        }
+                                      : row
+                                  )
+                                );
+                              }}
+                            >
+                              {prod.variants.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.title} — {formatAED(v.price)}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
+
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <Input
+                              placeholder="Size"
+                              value={it.sizeSnapshot}
+                              onChange={(e) =>
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, sizeSnapshot: e.target.value }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                            <Input
+                              placeholder="Colour"
+                              value={it.colorSnapshot}
+                              onChange={(e) =>
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          colorSnapshot: e.target.value,
+                                        }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                            <Input
+                              type="number"
+                              min="1"
+                              placeholder="Qty"
+                              value={it.quantity}
+                              onChange={(e) =>
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          quantity: Math.max(
+                                            1,
+                                            Number(e.target.value || 1)
+                                          ),
+                                        }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="Price AED"
+                              value={it.unitPrice}
+                              onChange={(e) =>
+                                setDraftItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          unitPrice: Math.max(
+                                            0,
+                                            Number(e.target.value || 0)
+                                          ),
+                                        }
+                                      : row
+                                  )
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Discount (AED)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={draftDiscount}
+                        onChange={(e) => setDraftDiscount(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Shipping (AED)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={draftShipping}
+                        onChange={(e) => setDraftShipping(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-1 text-sm">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Subtotal</span>
+                      <span className="font-mono">
+                        {formatAED(editSubtotal)}
+                      </span>
+                    </div>
+                    {editDiscount > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Discount</span>
+                        <span className="font-mono">
+                          -{formatAED(editDiscount)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>UAE VAT (5%)</span>
+                      <span className="font-mono">{formatAED(editVat)}</span>
+                    </div>
+                    {editShipping > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Shipping</span>
+                        <span className="font-mono">
+                          {formatAED(editShipping)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-border pt-2 font-semibold">
+                      <span>New Total</span>
+                      <span className="font-mono">{formatAED(editTotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-700 text-xs font-medium">
+                      <span>Already Paid</span>
+                      <span className="font-mono">
+                        {formatAED(order.paidAmount)}
+                      </span>
+                    </div>
+                    <div
+                      className={`flex justify-between text-xs font-semibold ${
+                        editPending > 0 ? "text-amber-800" : "text-emerald-700"
+                      }`}
+                    >
+                      <span>New Pending Balance</span>
+                      <span className="font-mono">
+                        {formatAED(editPending)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setEditingItems(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={savingItems}
+                      onClick={handleSaveOrderItems}
+                    >
+                      {savingItems ? "Saving..." : "Save Order Changes"}
+                    </Button>
+                  </div>
                 </div>
-                <span className="font-mono text-sm font-semibold text-foreground">
-                  {formatAED(item.totalPrice)}
-                </span>
-              </div>
-            ))}
-          </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-          {order.tailoringNotes && (
-            <div className="rounded-xl bg-accent/50 border border-brand-gold/25 p-3.5 text-xs space-y-1">
-              <p className="flex items-center gap-1.5 font-semibold text-brand-gold-deep">
-                <Scissors className="size-3.5" />
-                Tailoring Notes
+        {/* Right Column: Customer, Delivery Address, Priority & Label */}
+        <div className="space-y-5 lg:col-span-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <User className="size-4 text-brand-gold-deep" />
+                Customer
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1.5 text-sm">
+              <Link
+                href={`/customers/${order.customer.id}`}
+                className="font-semibold text-foreground hover:text-brand-gold-deep"
+              >
+                {order.customer.fullName}
+              </Link>
+              <p className="font-mono text-xs text-muted-foreground">
+                {order.customer.phone}
               </p>
-              <p className="text-foreground whitespace-pre-wrap">
-                {order.tailoringNotes}
-              </p>
-            </div>
-          )}
+              {order.customer.email && (
+                <p className="text-xs text-muted-foreground">
+                  {order.customer.email}
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-          <div className="border-t border-border pt-4 space-y-1.5 text-sm max-w-xs ml-auto">
-            <div className="flex justify-between text-muted-foreground">
-              <span>Subtotal</span>
-              <span className="font-mono">{formatAED(order.subtotal)}</span>
-            </div>
-            {order.discountAmount > 0 && (
-              <div className="flex justify-between text-muted-foreground">
-                <span>Discount</span>
-                <span className="font-mono">
-                  -{formatAED(order.discountAmount)}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between text-muted-foreground">
-              <span>UAE VAT (5%)</span>
-              <span className="font-mono">{formatAED(order.vatAmount)}</span>
-            </div>
-            {order.shippingFee > 0 && (
-              <div className="flex justify-between text-muted-foreground">
-                <span>Shipping</span>
-                <span className="font-mono">{formatAED(order.shippingFee)}</span>
-              </div>
-            )}
-            <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
-              <span>Total</span>
-              <span className="font-mono text-base">
-                {formatAED(order.totalAmount)}
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <MapPin className="size-4 text-brand-gold-deep" />
+                Delivery Address
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 text-sm">
+              {order.shippingAddress ? (
+                <>
+                  <p className="font-medium text-foreground">
+                    {order.shippingAddress.emirate},{" "}
+                    {order.shippingAddress.country}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {[
+                      order.shippingAddress.building,
+                      order.shippingAddress.street,
+                      order.shippingAddress.area,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                  {order.shippingAddress.instructions && (
+                    <p className="text-xs text-muted-foreground">
+                      Note: {order.shippingAddress.instructions}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  No shipping address attached.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <CardTitle className="text-base">
+                Priority, Delivery &amp; Label
+              </CardTitle>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => {
+                  if (editingPriority) {
+                    setExpectedDeliveryDate(
+                      order.expectedDeliveryDate
+                        ? order.expectedDeliveryDate.slice(0, 10)
+                        : ""
+                    );
+                    setCustomLabel(order.customLabel ?? "");
+                    setIsUrgent(order.isUrgent);
+                  }
+                  setEditingPriority((v) => !v);
+                }}
+              >
+                <Edit3 className="size-3" />
+                <span>{editingPriority ? "Cancel" : "Edit"}</span>
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3.5">
+              {!editingPriority ? (
+                <div className="space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      Expected Delivery
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {expectedDeliveryDate
+                        ? formatDubaiDate(`${expectedDeliveryDate}T00:00:00`)
+                        : "Not set"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      Custom Label
+                    </span>
+                    {customLabel ? (
+                      <Badge variant="gold" className="gap-1">
+                        <Crown className="size-3" />
+                        <span>{customLabel}</span>
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">None</span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      Priority
+                    </span>
+                    {isUrgent ? (
+                      <Badge variant="danger" className="gap-1">
+                        <Flame className="size-3" />
+                        <span>Urgent Order</span>
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        Standard
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="od-deliv">Expected Delivery Date</Label>
+                    <DateInput
+                      id="od-deliv"
+                      value={expectedDeliveryDate}
+                      onChange={setExpectedDeliveryDate}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label
+                      htmlFor="od-label"
+                      className="flex items-center gap-1.5"
+                    >
+                      <Tag className="size-3.5 text-brand-gold-deep" />
+                      <span>Custom Label</span>
+                    </Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CUSTOM_LABEL_PRESETS.map((preset) => {
+                        const Icon = preset.icon;
+                        const active = customLabel === preset.value;
+                        return (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() =>
+                              setCustomLabel(active ? "" : preset.value)
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                              active
+                                ? "border-brand-gold-deep bg-accent text-foreground"
+                                : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+                            }`}
+                          >
+                            <Icon className="size-3 text-brand-gold-deep" />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <Input
+                      id="od-label"
+                      placeholder="Or type a custom label..."
+                      value={customLabel}
+                      onChange={(e) => setCustomLabel(e.target.value)}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isUrgent}
+                      onChange={(e) => setIsUrgent(e.target.checked)}
+                      className="size-4 accent-rose-600"
+                    />
+                    <span className="text-rose-700">Urgent Order</span>
+                  </label>
+                  <Button
+                    type="button"
+                    variant="default"
+                    className="w-full"
+                    disabled={savingPriority}
+                    onClick={handleSavePriority}
+                  >
+                    {savingPriority ? "Saving..." : "Save Changes"}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
 
       {/* Printable UAE Tax Invoice Dialog */}
       {activeInvoice && (
@@ -716,6 +1481,116 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Paymob Custom / Advance Payment Link Dialog */}
+      <Dialog open={paymobDialogOpen} onOpenChange={setPaymobDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link2 className="size-4 text-brand-gold-deep" />
+              <span>Create Paymob Payment Link</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3 text-xs space-y-1">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Order Total</span>
+                <span className="font-mono font-semibold text-foreground">
+                  {formatAED(order.totalAmount)}
+                </span>
+              </div>
+              <div className="flex justify-between text-emerald-700">
+                <span>Already Paid</span>
+                <span className="font-mono">{formatAED(order.paidAmount)}</span>
+              </div>
+              <div className="flex justify-between font-semibold text-foreground pt-1 border-t border-border">
+                <span>Pending Balance</span>
+                <span className="font-mono">
+                  {formatAED(
+                    order.pendingAmount > 0
+                      ? order.pendingAmount
+                      : order.totalAmount
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Quick Advance Presets</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {[50, 70, 100].map((pct) => {
+                  const base =
+                    order.pendingAmount > 0
+                      ? order.pendingAmount
+                      : order.totalAmount;
+                  const amt = ((base * pct) / 100).toFixed(2);
+                  return (
+                    <Button
+                      key={pct}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPaymobCustomAmount(amt)}
+                    >
+                      {pct === 100 ? "Full (100%)" : `${pct}%`}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="paymob-custom-amt">
+                Payment Link Amount (AED)
+              </Label>
+              <Input
+                id="paymob-custom-amt"
+                type="number"
+                min="0.01"
+                max={
+                  order.pendingAmount > 0
+                    ? order.pendingAmount
+                    : order.totalAmount
+                }
+                step="0.01"
+                value={paymobCustomAmount}
+                onChange={(e) => setPaymobCustomAmount(e.target.value)}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPaymobDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={generatingPaymob}
+                onClick={() => {
+                  const amt = Number(paymobCustomAmount);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    toast({
+                      tone: "error",
+                      title: "Invalid Amount",
+                      description: "Enter an amount greater than 0 AED.",
+                    });
+                    return;
+                  }
+                  handleGeneratePaymobLink(amt);
+                }}
+              >
+                <Link2 className="size-3.5" />
+                <span>
+                  {generatingPaymob ? "Creating..." : "Generate Link"}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <RecordPaymentSheet
         open={paymentOpen}

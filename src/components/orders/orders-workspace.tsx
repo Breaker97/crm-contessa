@@ -3,7 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Plus, Search, ShoppingBag } from "lucide-react";
+import {
+  Camera,
+  Clock,
+  Crown,
+  Eye,
+  Flame,
+  Globe,
+  MessageSquare,
+  Plus,
+  Search,
+  ShoppingBag,
+  Store,
+  Tag,
+} from "lucide-react";
 import { formatAED, formatDubaiDate, getDeliveryCountdown } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +71,39 @@ function mapStatus(status: string): StatusTone {
       return "cancelled";
     default:
       return "pending";
+  }
+}
+
+function renderSourceBadge(source: string) {
+  switch (source) {
+    case "WHATSAPP":
+      return (
+        <Badge variant="secondary" className="gap-1.5">
+          <MessageSquare className="size-3 text-emerald-700" />
+          <span>WhatsApp</span>
+        </Badge>
+      );
+    case "INSTAGRAM":
+      return (
+        <Badge variant="secondary" className="gap-1.5">
+          <Camera className="size-3 text-pink-600" />
+          <span>Instagram</span>
+        </Badge>
+      );
+    case "WEBSITE":
+      return (
+        <Badge variant="secondary" className="gap-1.5">
+          <Globe className="size-3 text-sky-600" />
+          <span>Website</span>
+        </Badge>
+      );
+    default:
+      return (
+        <Badge variant="secondary" className="gap-1.5">
+          <Store className="size-3 text-brand-gold-deep" />
+          <span>{source === "POPUP_EVENT" ? "Pop-up" : "Atelier"}</span>
+        </Badge>
+      );
   }
 }
 
@@ -122,13 +168,37 @@ export function OrdersWorkspace({
               >
                 {o.orderNumber}
               </Link>
-              {o.isUrgent && <Badge variant="danger">URGENT</Badge>}
-              {o.customLabel && <Badge variant="gold">{o.customLabel}</Badge>}
+              {o.isUrgent && (
+                <Badge variant="danger" className="gap-1">
+                  <Flame className="size-3" />
+                  <span>URGENT</span>
+                </Badge>
+              )}
+              {o.customLabel && (
+                <Badge variant="gold" className="gap-1">
+                  {o.customLabel.toLowerCase() === "vip" ? (
+                    <Crown className="size-3" />
+                  ) : (
+                    <Tag className="size-3" />
+                  )}
+                  <span>{o.customLabel}</span>
+                </Badge>
+              )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {formatDubaiDate(o.orderedAt)}
-              {countdown ? ` · ${countdown.label}` : ""}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span>{formatDubaiDate(o.orderedAt)}</span>
+              {countdown && (
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    countdown.isUrgentSoon ? "text-amber-700" : ""
+                  }`}
+                >
+                  <span>·</span>
+                  <Clock className="size-3" />
+                  <span>{countdown.label}</span>
+                </span>
+              )}
+            </div>
           </div>
         );
       },
@@ -157,7 +227,7 @@ export function OrdersWorkspace({
     {
       key: "source",
       header: "Source",
-      cell: (o) => <Badge variant="secondary">{o.source}</Badge>,
+      cell: (o) => renderSourceBadge(o.source),
     },
     {
       key: "status",
@@ -171,9 +241,20 @@ export function OrdersWorkspace({
       header: "Total",
       className: "text-right",
       cell: (o) => (
-        <span className="font-mono font-semibold text-foreground">
-          {formatAED(o.totalAmount)}
-        </span>
+        <div className="space-y-0.5 text-right">
+          <p className="font-mono font-semibold text-foreground">
+            {formatAED(o.totalAmount)}
+          </p>
+          <p
+            className={`text-[10px] font-medium uppercase tracking-wide ${
+              o.paymentStatus === "PAID"
+                ? "text-emerald-700"
+                : "text-muted-foreground"
+            }`}
+          >
+            {o.paymentStatus}
+          </p>
+        </div>
       ),
     },
     {
@@ -181,9 +262,9 @@ export function OrdersWorkspace({
       header: "",
       className: "text-right",
       cell: (o) => (
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="outline" size="sm" className="h-8 px-3">
           <Link href={`/orders/${o.id}`}>
-            <Eye className="size-4" />
+            <Eye className="size-3.5" />
             <span>View</span>
           </Link>
         </Button>

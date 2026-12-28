@@ -46,6 +46,47 @@ export async function POST(
     );
   }
 
+  let body: { amountAed?: number; percent?: number } = {};
+  try {
+    const raw = await request.text();
+    if (raw) {
+      body = JSON.parse(raw) as typeof body;
+    }
+  } catch {
+    body = {};
+  }
+
+  let linkAmount = balanceDue;
+  if (typeof body.percent === "number" && Number.isFinite(body.percent)) {
+    if (body.percent <= 0 || body.percent > 100) {
+      return NextResponse.json(
+        { error: "Percentage must be between 1% and 100%." },
+        { status: 400 }
+      );
+    }
+    linkAmount = Number(((balanceDue * body.percent) / 100).toFixed(2));
+  } else if (
+    typeof body.amountAed === "number" &&
+    Number.isFinite(body.amountAed)
+  ) {
+    linkAmount = Number(body.amountAed.toFixed(2));
+  }
+
+  if (linkAmount <= 0) {
+    return NextResponse.json(
+      { error: "Payment link amount must be greater than 0 AED." },
+      { status: 400 }
+    );
+  }
+  if (linkAmount > balanceDue) {
+    return NextResponse.json(
+      {
+        error: `Payment link amount cannot exceed pending balance (AED ${balanceDue.toFixed(2)}).`,
+      },
+      { status: 400 }
+    );
+  }
+
   const env = getEnv();
   const origin = (
     env.APP_URL && !env.APP_URL.includes("localhost")
@@ -55,7 +96,7 @@ export async function POST(
 
   const result = await createPaymobIntention({
     orderNumber: order.orderNumber,
-    amountAed: balanceDue,
+    amountAed: linkAmount,
     customer: {
       fullName: order.customer.fullName,
       phone: order.customer.phone,
@@ -63,7 +104,7 @@ export async function POST(
       city: order.customer.city,
     },
     items:
-      balanceDue === Number(order.totalAmount) && order.items.length > 0
+      linkAmount === Number(order.totalAmount) && order.items.length > 0
         ? order.items.map((it) => ({
             name: it.titleSnapshot,
             amountAed: Number(it.unitPrice),
@@ -71,8 +112,11 @@ export async function POST(
           }))
         : [
             {
-              name: `Balance for Order ${order.orderNumber}`,
-              amountAed: balanceDue,
+              name:
+                linkAmount < balanceDue
+                  ? `Advance Payment for Order ${order.orderNumber}`
+                  : `Balance for Order ${order.orderNumber}`,
+              amountAed: linkAmount,
               quantity: 1,
             },
           ],
@@ -94,7 +138,7 @@ export async function POST(
     entityId: order.id,
     metadata: {
       orderNumber: order.orderNumber,
-      amountAed: balanceDue,
+      amountAed: linkAmount,
       intentionId: result.intentionId ?? null,
     },
   });
@@ -102,6 +146,6 @@ export async function POST(
   return NextResponse.json({
     ok: true,
     checkoutUrl: result.checkoutUrl,
-    amountAed: balanceDue,
+    amountAed: linkAmount,
   });
 }

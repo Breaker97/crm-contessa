@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MinusCircle, PlusCircle, Wallet } from "lucide-react";
+import { Calculator, MinusCircle, PlusCircle, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ import { ErrorMessage } from "@/components/crm/form-field";
 
 const REASONS_BY_TYPE: Record<string, readonly string[]> = {
   DEDUCTION: [
+    "Vacation / Pro-Rata Leave",
     "Absent",
     "Late Arrival",
     "Half Day",
@@ -48,6 +49,7 @@ interface EmployeeOption {
   id: string;
   fullName: string;
   employeeCode: string | null;
+  baseSalary?: number;
 }
 
 interface SalaryTransactionSheetProps {
@@ -56,6 +58,7 @@ interface SalaryTransactionSheetProps {
   onSuccess: () => void;
   fixedEmployeeId?: string;
   fixedEmployeeName?: string;
+  fixedMonthlySalary?: number;
   employees?: EmployeeOption[];
   defaultType?: "DEDUCTION" | "ADDITION" | "PAYMENT";
   initialTransaction?: {
@@ -75,6 +78,7 @@ export function SalaryTransactionSheet({
   onSuccess,
   fixedEmployeeId,
   fixedEmployeeName,
+  fixedMonthlySalary,
   employees = [],
   defaultType = "DEDUCTION",
   initialTransaction,
@@ -112,8 +116,50 @@ export function SalaryTransactionSheet({
       : new Date().toISOString().slice(0, 10)
   );
   const [notes, setNotes] = React.useState(initialTransaction?.notes ?? "");
+  const [daysMode, setDaysMode] = React.useState<"WORKED" | "OFF">("WORKED");
+  const [daysInput, setDaysInput] = React.useState("");
+  const [monthDays, setMonthDays] = React.useState("30");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const activeMonthlySalary =
+    fixedMonthlySalary ??
+    employees.find(
+      (e) =>
+        e.id ===
+        (initialTransaction?.employeeId ?? fixedEmployeeId ?? selectedEmployeeId)
+    )?.baseSalary ??
+    0;
+
+  function applyDaysCalculation(
+    nextDaysRaw: string,
+    nextMode: "WORKED" | "OFF" = daysMode,
+    nextMonthDaysRaw: string = monthDays
+  ) {
+    setDaysInput(nextDaysRaw);
+    setDaysMode(nextMode);
+    setMonthDays(nextMonthDaysRaw);
+
+    const totalDays = Math.max(1, Number(nextMonthDaysRaw || 30));
+    const d = Number(nextDaysRaw);
+    if (!nextDaysRaw || !Number.isFinite(d) || d < 0 || activeMonthlySalary <= 0) {
+      return;
+    }
+
+    const clamped = Math.min(totalDays, d);
+    const unpaidDays = nextMode === "WORKED" ? totalDays - clamped : clamped;
+    const workedDays = totalDays - unpaidDays;
+    const deduction = Number(
+      ((activeMonthlySalary / totalDays) * unpaidDays).toFixed(2)
+    );
+
+    if (deduction > 0) {
+      setAmount(deduction.toFixed(2));
+      setNotes(
+        `${workedDays}/${totalDays} days counted (${unpaidDays} days unpaid)`
+      );
+    }
+  }
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
@@ -275,6 +321,64 @@ export function SalaryTransactionSheet({
                   value={customReason}
                   onChange={(e) => setCustomReason(e.target.value)}
                 />
+              </div>
+            )}
+
+            {transactionType === "DEDUCTION" && activeMonthlySalary > 0 && (
+              <div className="rounded-xl border border-border bg-secondary/40 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Calculator className="size-3.5 text-brand-gold-deep" />
+                    <span>Days / Vacation Calculator</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    Salary: AED {activeMonthlySalary.toFixed(2)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Select
+                    aria-label="Days calculation mode"
+                    value={daysMode}
+                    onChange={(e) =>
+                      applyDaysCalculation(
+                        daysInput,
+                        e.target.value as "WORKED" | "OFF",
+                        monthDays
+                      )
+                    }
+                  >
+                    <option value="WORKED">Days Worked</option>
+                    <option value="OFF">Days Off</option>
+                  </Select>
+                  <Input
+                    type="number"
+                    min="0"
+                    max={monthDays}
+                    step="0.5"
+                    placeholder={daysMode === "WORKED" ? "e.g. 15" : "e.g. 15"}
+                    value={daysInput}
+                    onChange={(e) =>
+                      applyDaysCalculation(e.target.value, daysMode, monthDays)
+                    }
+                  />
+                  <Select
+                    aria-label="Days in month"
+                    value={monthDays}
+                    onChange={(e) =>
+                      applyDaysCalculation(daysInput, daysMode, e.target.value)
+                    }
+                  >
+                    <option value="30">/ 30 days</option>
+                    <option value="31">/ 31 days</option>
+                    <option value="28">/ 28 days</option>
+                    <option value="29">/ 29 days</option>
+                  </Select>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Example: came from vacation on the 15th → enter{" "}
+                  <strong>15</strong> Days Worked to count only 15 days (auto-deducts
+                  the remaining days).
+                </p>
               </div>
             )}
 

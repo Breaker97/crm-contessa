@@ -511,6 +511,7 @@ export function BalanceSheetWorkspace({
           id: e.id,
           fullName: e.fullName,
           employeeCode: e.employeeCode,
+          baseSalary: e.baseSalary,
         }))}
         onSuccess={() => {
           refreshData();

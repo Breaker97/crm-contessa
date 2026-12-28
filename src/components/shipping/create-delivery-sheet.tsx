@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Truck } from "lucide-react";
+import { PackageCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,9 +40,8 @@ export function CreateDeliverySheet({
   const { toast } = useToast();
   const [orders, setOrders] = React.useState<ShippableOrderOption[]>([]);
   const [orderId, setOrderId] = React.useState(preselectedOrderId ?? "");
-  const [courierName, setCourierName] = React.useState("Aramex");
+  const [courierName, setCourierName] = React.useState("Al Qimmah Express");
   const [trackingNumber, setTrackingNumber] = React.useState("");
-  const [awbUrl, setAwbUrl] = React.useState("");
   const [status, setStatus] = React.useState("LABEL_CREATED");
   const [shippingCost, setShippingCost] = React.useState("0");
   const [notes, setNotes] = React.useState("");
@@ -71,7 +70,7 @@ export function CreateDeliverySheet({
           orderId: preselectedOrderId || orderId,
           courierName,
           trackingNumber,
-          awbUrl,
+          awbUrl: "",
           status,
           shippingCost: Number(shippingCost || 0),
           notes,
@@ -79,17 +78,16 @@ export function CreateDeliverySheet({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Unable to create shipment.");
+        setError(data.error ?? "Unable to fulfill order.");
         return;
       }
 
       toast({
         tone: "success",
-        title: "Shipment Created",
-        description: `${courierName} shipment logged.`,
+        title: "Order Fulfilled",
+        description: `${courierName} tracking logged.`,
       });
       setTrackingNumber("");
-      setAwbUrl("");
       setNotes("");
       onOpenChange(false);
       onSuccess();
@@ -106,12 +104,12 @@ export function CreateDeliverySheet({
         <SheetHeader className="border-b border-border pb-4">
           <div className="flex items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
-              <Truck className="size-4" />
+              <PackageCheck className="size-4" />
             </span>
             <div>
-              <SheetTitle>Create Shipment / Dispatch</SheetTitle>
+              <SheetTitle>Fulfill Order</SheetTitle>
               <SheetDescription>
-                Assign UAE or GCC courier, AWB, and tracking status.
+                Assign courier and tracking number to fulfill this order.
               </SheetDescription>
             </div>
           </div>
@@ -151,9 +149,10 @@ export function CreateDeliverySheet({
                   value={courierName}
                   onChange={(e) => setCourierName(e.target.value)}
                 >
+                  <option value="Al Qimmah Express">Al Qimmah Express</option>
+                  <option value="DHL Express">DHL Express</option>
                   <option value="Aramex">Aramex</option>
                   <option value="Quiqup">Quiqup</option>
-                  <option value="DHL Express">DHL Express</option>
                   <option value="Fetchr">Fetchr</option>
                   <option value="SMSA Express">SMSA Express</option>
                   <option value="In-House Driver">In-House Driver</option>
@@ -179,10 +178,10 @@ export function CreateDeliverySheet({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ship-trk">Tracking / AWB #</Label>
+                <Label htmlFor="ship-trk">Tracking Number</Label>
                 <Input
                   id="ship-trk"
-                  placeholder="AWB-12345678"
+                  placeholder="Enter tracking number"
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
                 />
@@ -201,18 +200,7 @@ export function CreateDeliverySheet({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="ship-url">AWB / Tracking URL</Label>
-              <Input
-                id="ship-url"
-                type="url"
-                placeholder="https://..."
-                value={awbUrl}
-                onChange={(e) => setAwbUrl(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="ship-notes">Dispatch Notes</Label>
+              <Label htmlFor="ship-notes">Fulfillment Notes</Label>
               <Input
                 id="ship-notes"
                 placeholder="Same-day Dubai courier, fragile packaging"
@@ -231,7 +219,8 @@ export function CreateDeliverySheet({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Create Shipment"}
+              <PackageCheck className="size-4" />
+              <span>{saving ? "Fulfilling..." : "Fulfill Order"}</span>
             </Button>
           </SheetFooter>
         </form>

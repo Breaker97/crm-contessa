@@ -384,24 +384,34 @@ export function CustomerDetailView({
         ) : (
           <div className="grid gap-3">
             {customer.orders.map((o) => (
-              <Card key={o.id}>
-                <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="font-mono text-xs font-semibold text-foreground">
-                      {o.orderNumber} · {formatDubaiDate(o.orderedAt)}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {o.itemsSummary || "Order items"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <StatusBadge status="pending" label={o.status} />
-                    <span className="font-mono text-sm font-semibold">
-                      {formatAED(o.totalAmount)}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
+              <Link
+                key={o.id}
+                href={`/orders/${o.id}`}
+                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Card className="transition-all group-hover:border-brand-gold-deep/50 group-hover:bg-accent/25 group-hover:shadow-sm">
+                  <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="font-mono text-xs font-semibold text-foreground group-hover:text-brand-gold-deep transition-colors">
+                        {o.orderNumber} · {formatDubaiDate(o.orderedAt)}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {o.itemsSummary || "Order items"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <StatusBadge status="pending" label={o.status} />
+                      <span className="font-mono text-sm font-semibold">
+                        {formatAED(o.totalAmount)}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground group-hover:border-brand-gold-deep/40 group-hover:text-foreground transition-colors">
+                        <Eye className="size-3.5" />
+                        <span>View</span>
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
             ))}
           </div>
         )}

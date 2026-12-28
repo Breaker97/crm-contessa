@@ -1071,6 +1071,7 @@ export function EmployeeDetailView({
         onOpenChange={setSalarySheetOpen}
         fixedEmployeeId={employee.id}
         fixedEmployeeName={employee.fullName}
+        fixedMonthlySalary={employee.totalMonthlySalary}
         initialTransaction={editTxTarget}
         onSuccess={() => router.refresh()}
       />

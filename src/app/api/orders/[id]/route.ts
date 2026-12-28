@@ -52,6 +52,9 @@ export async function PATCH(
       cancellationReason: parsed.data.cancellationReason,
       tailoringNotes: parsed.data.tailoringNotes,
       internalNotes: parsed.data.internalNotes,
+      discountAmount: parsed.data.discountAmount,
+      shippingFee: parsed.data.shippingFee,
+      items: parsed.data.items,
     });
 
     await recordAuditLog({

@@ -80,4 +80,7 @@ export const orderStatusUpdateSchema = z.object({
   cancellationReason: z.string().trim().max(500).optional(),
   tailoringNotes: z.string().trim().max(2000).optional(),
   internalNotes: z.string().trim().max(2000).optional(),
+  discountAmount: z.coerce.number().min(0).optional(),
+  shippingFee: z.coerce.number().min(0).optional(),
+  items: z.array(orderItemInputSchema).min(1, "At least one item is required").optional(),
 });

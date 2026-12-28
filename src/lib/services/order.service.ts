@@ -122,7 +122,19 @@ export async function getOrderById(id: string) {
         },
       },
       shippingAddress: true,
-      items: { orderBy: { createdAt: "asc" } },
+      items: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          product: {
+            select: {
+              images: {
+                orderBy: { position: "asc" },
+                select: { url: true, altText: true },
+              },
+            },
+          },
+        },
+      },
       payments: { orderBy: { createdAt: "desc" } },
       deliveries: { orderBy: { createdAt: "desc" } },
       invoices: { orderBy: { issuedAt: "desc" } },
@@ -131,6 +143,18 @@ export async function getOrderById(id: string) {
   });
 
   if (!order) return null;
+
+  const paidAmount = Number(
+    order.payments
+      .filter((p) => p.status === "PAID")
+      .reduce((sum, p) => sum + Number(p.amount), 0)
+      .toFixed(2)
+  );
+  const totalAmountNum = Number(order.totalAmount);
+  const pendingAmount = Math.max(
+    0,
+    Number((totalAmountNum - paidAmount).toFixed(2))
+  );
 
   return {
     id: order.id,
@@ -143,7 +167,9 @@ export async function getOrderById(id: string) {
     discountAmount: Number(order.discountAmount),
     vatAmount: Number(order.vatAmount),
     shippingFee: Number(order.shippingFee),
-    totalAmount: Number(order.totalAmount),
+    totalAmount: totalAmountNum,
+    paidAmount,
+    pendingAmount,
     tailoringNotes: order.tailoringNotes,
     internalNotes: order.internalNotes,
     isUrgent: order.isUrgent,
@@ -154,19 +180,33 @@ export async function getOrderById(id: string) {
     updatedAt: order.updatedAt.toISOString(),
     customer: order.customer,
     shippingAddress: order.shippingAddress,
-    items: order.items.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      variantId: item.variantId,
-      titleSnapshot: item.titleSnapshot,
-      skuSnapshot: item.skuSnapshot,
-      sizeSnapshot: item.sizeSnapshot,
-      colorSnapshot: item.colorSnapshot,
-      customMeasure: item.customMeasure as Record<string, string> | null,
-      quantity: item.quantity,
-      unitPrice: Number(item.unitPrice),
-      totalPrice: Number(item.totalPrice),
-    })),
+    items: order.items.map((item) => {
+      const images = item.product?.images ?? [];
+      const colorLower = item.colorSnapshot?.trim().toLowerCase() ?? "";
+      const imageUrl =
+        (colorLower
+          ? images.find((img) =>
+              img.altText?.toLowerCase().includes(colorLower)
+            )?.url
+          : null) ??
+        images[0]?.url ??
+        null;
+
+      return {
+        id: item.id,
+        productId: item.productId,
+        variantId: item.variantId,
+        imageUrl,
+        titleSnapshot: item.titleSnapshot,
+        skuSnapshot: item.skuSnapshot,
+        sizeSnapshot: item.sizeSnapshot,
+        colorSnapshot: item.colorSnapshot,
+        customMeasure: item.customMeasure as Record<string, string> | null,
+        quantity: item.quantity,
+        unitPrice: Number(item.unitPrice),
+        totalPrice: Number(item.totalPrice),
+      };
+    }),
     payments: order.payments.map((p) => ({
       id: p.id,
       method: p.method,
@@ -454,11 +494,120 @@ export async function updateOrderStatus(params: {
   cancellationReason?: string;
   tailoringNotes?: string;
   internalNotes?: string;
+  discountAmount?: number;
+  shippingFee?: number;
+  items?: Array<{
+    productId?: string | null;
+    variantId?: string | null;
+    titleSnapshot: string;
+    skuSnapshot?: string | null;
+    sizeSnapshot?: string | null;
+    colorSnapshot?: string | null;
+    customMeasure?: Record<string, string> | null;
+    quantity: number;
+    unitPrice: number;
+  }>;
 }) {
   const updatedOrder = await db.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: params.id } });
+    const existing = await tx.order.findUnique({
+      where: { id: params.id },
+      include: {
+        items: true,
+        payments: { where: { status: "PAID" } },
+      },
+    });
     if (!existing) {
       throw new Error("NOT_FOUND");
+    }
+
+    const hasPricingChange =
+      params.items !== undefined ||
+      params.discountAmount !== undefined ||
+      params.shippingFee !== undefined;
+
+    let nextSubtotal = Number(existing.subtotal);
+    let nextDiscount = Number(existing.discountAmount);
+    let nextVat = Number(existing.vatAmount);
+    let nextShipping = Number(existing.shippingFee);
+    let nextTotal = Number(existing.totalAmount);
+    let nextPaymentStatus = existing.paymentStatus;
+
+    if (hasPricingChange) {
+      const sourceItems = params.items ?? existing.items.map((it) => ({
+        quantity: it.quantity,
+        unitPrice: Number(it.unitPrice),
+      }));
+      nextSubtotal = Number(
+        sourceItems
+          .reduce((sum, it) => sum + it.quantity * it.unitPrice, 0)
+          .toFixed(2)
+      );
+      nextDiscount = Math.min(
+        nextSubtotal,
+        Math.max(
+          0,
+          params.discountAmount !== undefined
+            ? params.discountAmount
+            : Number(existing.discountAmount)
+        )
+      );
+      const taxableBase = Math.max(0, nextSubtotal - nextDiscount);
+      nextVat = Number((taxableBase * 0.05).toFixed(2));
+      nextShipping = Math.max(
+        0,
+        params.shippingFee !== undefined
+          ? params.shippingFee
+          : Number(existing.shippingFee)
+      );
+      nextTotal = Number((taxableBase + nextVat + nextShipping).toFixed(2));
+
+      const paidAmount = existing.payments.reduce(
+        (sum, p) => sum + Number(p.amount),
+        0
+      );
+      if (paidAmount >= nextTotal && nextTotal > 0) {
+        nextPaymentStatus = "PAID";
+      } else if (paidAmount > 0) {
+        nextPaymentStatus = "PARTIALLY_PAID";
+      } else {
+        nextPaymentStatus = "PENDING";
+      }
+
+      if (params.items) {
+        await tx.orderItem.deleteMany({ where: { orderId: params.id } });
+        await tx.orderItem.createMany({
+          data: params.items.map((it) => ({
+            orderId: params.id,
+            productId: it.productId || null,
+            variantId: it.variantId || null,
+            titleSnapshot: it.titleSnapshot,
+            skuSnapshot: it.skuSnapshot || null,
+            sizeSnapshot: it.sizeSnapshot || null,
+            colorSnapshot: it.colorSnapshot || null,
+            customMeasure: it.customMeasure ?? undefined,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            totalPrice: Number((it.quantity * it.unitPrice).toFixed(2)),
+          })),
+        });
+      }
+
+      const deltaTotal = Number(
+        (nextTotal - Number(existing.totalAmount)).toFixed(2)
+      );
+      if (
+        deltaTotal !== 0 &&
+        existing.status !== "DRAFT" &&
+        existing.status !== "CANCELLED"
+      ) {
+        await tx.customer.update({
+          where: { id: existing.customerId },
+          data: {
+            totalSpent: { increment: deltaTotal },
+            outstandingBalance: { increment: deltaTotal },
+          },
+        });
+      }
     }
 
     const nextExpectedDate =
@@ -472,6 +621,12 @@ export async function updateOrderStatus(params: {
       where: { id: params.id },
       data: {
         status: params.status ?? existing.status,
+        paymentStatus: nextPaymentStatus,
+        subtotal: nextSubtotal,
+        discountAmount: nextDiscount,
+        vatAmount: nextVat,
+        shippingFee: nextShipping,
+        totalAmount: nextTotal,
         isUrgent:
           params.isUrgent !== undefined ? params.isUrgent : existing.isUrgent,
         expectedDeliveryDate: nextExpectedDate,

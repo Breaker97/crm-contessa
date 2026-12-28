@@ -84,7 +84,19 @@ export function CommunicationsWorkspace({
   );
   const [search, setSearch] = React.useState("");
   const [composeOpen, setComposeOpen] = React.useState(false);
+  const [composePreset, setComposePreset] = React.useState<{
+    channel: "whatsapp" | "email";
+    templateId: string;
+  } | null>(null);
   const [templateOpen, setTemplateOpen] = React.useState(false);
+
+  function openComposeWithTemplate(
+    channel: "whatsapp" | "email",
+    templateId: string
+  ) {
+    setComposePreset({ channel, templateId });
+    setComposeOpen(true);
+  }
   const [submittingMetaId, setSubmittingMetaId] = React.useState<string | null>(
     null
   );
@@ -234,7 +246,13 @@ export function CommunicationsWorkspace({
               <Plus className="size-4" />
               <span>New Template</span>
             </Button>
-            <Button type="button" onClick={() => setComposeOpen(true)}>
+            <Button
+              type="button"
+              onClick={() => {
+                setComposePreset(null);
+                setComposeOpen(true);
+              }}
+            >
               <Send className="size-4" />
               <span>Compose Message</span>
             </Button>
@@ -389,7 +407,16 @@ export function CommunicationsWorkspace({
                   <Badge variant="gold">WhatsApp · {t.language}</Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">{t.bodyText}</p>
-                <div className="flex justify-end pt-1">
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openComposeWithTemplate("whatsapp", t.id)}
+                  >
+                    <Send className="size-3.5" />
+                    <span>Use &amp; Send</span>
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -424,6 +451,17 @@ export function CommunicationsWorkspace({
                 <p className="text-xs text-muted-foreground line-clamp-2">
                   {t.bodyHtml}
                 </p>
+                <div className="flex justify-end pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openComposeWithTemplate("email", t.id)}
+                  >
+                    <Send className="size-3.5" />
+                    <span>Use &amp; Send</span>
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -446,11 +484,21 @@ export function CommunicationsWorkspace({
       )}
 
       <ComposeMessageSheet
+        key={
+          composePreset
+            ? `${composePreset.channel}-${composePreset.templateId}`
+            : "custom"
+        }
         open={composeOpen}
-        onOpenChange={setComposeOpen}
+        onOpenChange={(next) => {
+          setComposeOpen(next);
+          if (!next) setComposePreset(null);
+        }}
         customers={data.customers}
         whatsAppTemplates={data.whatsAppTemplates}
         emailTemplates={data.emailTemplates}
+        initialChannel={composePreset?.channel}
+        initialTemplateId={composePreset?.templateId}
         onSuccess={() => {
           refreshData(search);
           router.refresh();

@@ -44,6 +44,8 @@ interface ComposeMessageSheetProps {
   customers: CustomerOption[];
   whatsAppTemplates: WhatsAppTemplateOption[];
   emailTemplates: EmailTemplateOption[];
+  initialChannel?: "whatsapp" | "email";
+  initialTemplateId?: string | null;
   onSuccess: () => void;
 }
 
@@ -53,23 +55,45 @@ export function ComposeMessageSheet({
   customers,
   whatsAppTemplates,
   emailTemplates,
+  initialChannel,
+  initialTemplateId,
   onSuccess,
 }: ComposeMessageSheetProps) {
   const { toast } = useToast();
+  const resolvedChannel = initialChannel ?? "whatsapp";
+  const initialTpl = initialTemplateId
+    ? resolvedChannel === "whatsapp"
+      ? whatsAppTemplates.find((t) => t.id === initialTemplateId)
+      : emailTemplates.find((t) => t.id === initialTemplateId)
+    : undefined;
+
   const [channel, setChannel] = React.useState<"whatsapp" | "email">(
-    "whatsapp"
+    resolvedChannel
   );
   const [customerId, setCustomerId] = React.useState("");
-  const [templateId, setTemplateId] = React.useState("");
-  const [subject, setSubject] = React.useState("");
-  const [body, setBody] = React.useState("");
+  const [templateId, setTemplateId] = React.useState(
+    initialTemplateId ?? ""
+  );
+  const [subject, setSubject] = React.useState(
+    initialTpl && "subject" in initialTpl
+      ? initialTpl.subject.replace(/\{\{name\}\}/gi, "Valued Client")
+      : ""
+  );
+  const [body, setBody] = React.useState(
+    initialTpl
+      ? ("bodyText" in initialTpl
+          ? initialTpl.bodyText
+          : initialTpl.bodyHtml
+        ).replace(/\{\{name\}\}/gi, "Valued Client")
+      : ""
+  );
   const [waMeUrl, setWaMeUrl] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  function handleSelectTemplate(id: string) {
+  function handleSelectTemplate(id: string, targetCustomerId = customerId) {
     setTemplateId(id);
-    const cust = customers.find((c) => c.id === customerId);
+    const cust = customers.find((c) => c.id === targetCustomerId);
     const firstName = cust?.fullName.split(" ")[0] ?? "Valued Client";
 
     if (channel === "whatsapp") {
@@ -83,6 +107,13 @@ export function ComposeMessageSheet({
         setSubject(tpl.subject.replace(/\{\{name\}\}/gi, firstName));
         setBody(tpl.bodyHtml.replace(/\{\{name\}\}/gi, firstName));
       }
+    }
+  }
+
+  function handleSelectCustomer(nextCustomerId: string) {
+    setCustomerId(nextCustomerId);
+    if (templateId) {
+      handleSelectTemplate(templateId, nextCustomerId);
     }
   }
 
@@ -215,7 +246,7 @@ export function ComposeMessageSheet({
                 id="msg-cust"
                 required
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onChange={(e) => handleSelectCustomer(e.target.value)}
               >
                 <option value="">Select customer...</option>
                 {customers.map((c) => (
