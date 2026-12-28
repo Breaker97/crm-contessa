@@ -4,17 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Camera,
   Clock,
   Crown,
   Eye,
   Flame,
-  Globe,
-  MessageSquare,
   Plus,
   Search,
   ShoppingBag,
-  Store,
   Tag,
 } from "lucide-react";
 import { formatAED, formatDubaiDate, getDeliveryCountdown } from "@/lib/utils";
@@ -71,39 +67,6 @@ function mapStatus(status: string): StatusTone {
       return "cancelled";
     default:
       return "pending";
-  }
-}
-
-function renderSourceBadge(source: string) {
-  switch (source) {
-    case "WHATSAPP":
-      return (
-        <Badge variant="secondary" className="gap-1.5">
-          <MessageSquare className="size-3 text-emerald-700" />
-          <span>WhatsApp</span>
-        </Badge>
-      );
-    case "INSTAGRAM":
-      return (
-        <Badge variant="secondary" className="gap-1.5">
-          <Camera className="size-3 text-pink-600" />
-          <span>Instagram</span>
-        </Badge>
-      );
-    case "WEBSITE":
-      return (
-        <Badge variant="secondary" className="gap-1.5">
-          <Globe className="size-3 text-sky-600" />
-          <span>Website</span>
-        </Badge>
-      );
-    default:
-      return (
-        <Badge variant="secondary" className="gap-1.5">
-          <Store className="size-3 text-brand-gold-deep" />
-          <span>{source === "POPUP_EVENT" ? "Pop-up" : "Atelier"}</span>
-        </Badge>
-      );
   }
 }
 
@@ -164,33 +127,46 @@ export function OrdersWorkspace({
       header: "Order",
       cell: (o) => {
         const countdown = getDeliveryCountdown(o.expectedDeliveryDate);
+        const isTopUrgent = o.customLabel?.trim().toLowerCase() === "top urgent";
+        const showUrgentBadge = o.isUrgent && !isTopUrgent;
+        const otherLabel = isTopUrgent ? null : o.customLabel;
+        const dueDateFormatted = o.expectedDeliveryDate
+          ? formatDubaiDate(o.expectedDeliveryDate).slice(0, 5)
+          : null;
+
         return (
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="space-y-1 whitespace-nowrap">
+            <div className="flex items-center gap-1.5">
               <Link
                 href={`/orders/${o.id}`}
                 className="font-mono text-xs font-semibold text-foreground hover:text-brand-gold-deep"
               >
                 {o.orderNumber}
               </Link>
-              {o.isUrgent && (
+              {isTopUrgent && (
+                <Badge variant="danger" className="gap-1">
+                  <Flame className="size-3" />
+                  <span>Top Urgent</span>
+                </Badge>
+              )}
+              {showUrgentBadge && (
                 <Badge variant="danger" className="gap-1">
                   <Flame className="size-3" />
                   <span>URGENT</span>
                 </Badge>
               )}
-              {o.customLabel && (
+              {otherLabel && (
                 <Badge variant="gold" className="gap-1">
-                  {o.customLabel.toLowerCase() === "vip" ? (
+                  {otherLabel.toLowerCase() === "vip" ? (
                     <Crown className="size-3" />
                   ) : (
                     <Tag className="size-3" />
                   )}
-                  <span>{o.customLabel}</span>
+                  <span>{otherLabel}</span>
                 </Badge>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span>{formatDubaiDate(o.orderedAt)}</span>
               {countdown && (
                 <span
@@ -200,7 +176,11 @@ export function OrdersWorkspace({
                 >
                   <span>·</span>
                   <Clock className="size-3" />
-                  <span>{countdown.label}</span>
+                  <span>
+                    {dueDateFormatted
+                      ? `Due ${dueDateFormatted} (${countdown.label})`
+                      : countdown.label}
+                  </span>
                 </span>
               )}
             </div>
@@ -212,27 +192,13 @@ export function OrdersWorkspace({
       key: "customer",
       header: "Customer",
       cell: (o) => (
-        <div>
+        <div className="whitespace-nowrap">
           <p className="font-medium text-foreground">{o.customerName}</p>
-          <p className="text-xs text-muted-foreground">
-            {o.emirate} · {o.customerPhone}
+          <p className="font-mono text-xs text-muted-foreground">
+            {o.customerPhone}
           </p>
         </div>
       ),
-    },
-    {
-      key: "items",
-      header: "Items",
-      cell: (o) => (
-        <span className="text-xs text-muted-foreground line-clamp-1 max-w-xs">
-          {o.itemsPreview}
-        </span>
-      ),
-    },
-    {
-      key: "source",
-      header: "Source",
-      cell: (o) => renderSourceBadge(o.source),
     },
     {
       key: "status",
@@ -242,11 +208,20 @@ export function OrdersWorkspace({
       ),
     },
     {
+      key: "items",
+      header: "Items",
+      cell: (o) => (
+        <span className="text-xs text-muted-foreground line-clamp-1 max-w-[220px]">
+          {o.itemsPreview}
+        </span>
+      ),
+    },
+    {
       key: "total",
       header: "Total",
       className: "text-right",
       cell: (o) => (
-        <div className="space-y-0.5 text-right">
+        <div className="space-y-0.5 text-right whitespace-nowrap">
           <p className="font-mono font-semibold text-foreground">
             {formatAED(o.totalAmount)}
           </p>

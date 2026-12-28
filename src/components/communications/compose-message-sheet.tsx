@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink, MessageSquare, Send } from "lucide-react";
+import { MessageSquare, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,7 +87,6 @@ export function ComposeMessageSheet({
         ).replace(/\{\{name\}\}/gi, "Valued Client")
       : ""
   );
-  const [waMeUrl, setWaMeUrl] = React.useState<string | null>(null);
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -120,7 +119,6 @@ export function ComposeMessageSheet({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setWaMeUrl(null);
     setSending(true);
 
     try {
@@ -145,16 +143,12 @@ export function ComposeMessageSheet({
         tone: "success",
         title:
           channel === "whatsapp" ? "WhatsApp Logged & Queued" : "Email Queued",
-        description: "Recorded in communication logs and BullMQ queue.",
+        description: "Sent via Meta Cloud API / Resend and recorded in logs.",
       });
 
-      if (data.waMeUrl) {
-        setWaMeUrl(data.waMeUrl);
-      } else {
-        setBody("");
-        setSubject("");
-        onOpenChange(false);
-      }
+      setBody("");
+      setSubject("");
+      onOpenChange(false);
       onSuccess();
     } catch {
       setError("Network error while sending message.");
@@ -186,23 +180,6 @@ export function ComposeMessageSheet({
         >
           <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
             <ErrorMessage message={error} />
-
-            {waMeUrl && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2 text-xs text-emerald-900">
-                <p className="font-semibold">
-                  Message logged! Open in WhatsApp to send immediately:
-                </p>
-                <a
-                  href={waMeUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 underline"
-                >
-                  <span>Open WhatsApp Chat</span>
-                  <ExternalLink className="size-3.5" />
-                </a>
-              </div>
-            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

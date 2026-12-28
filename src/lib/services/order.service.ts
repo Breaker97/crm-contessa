@@ -5,6 +5,7 @@ import type { z } from "zod";
 import { normalizePhone } from "@/lib/services/customer.service";
 import { scheduleUrgentOrderReminder } from "@/lib/services/urgent-reminder.service";
 import { dispatchOrderCreatedNotifications } from "@/lib/services/communications.service";
+import { createPresignedDownloadUrl, isR2Configured } from "@/lib/storage/r2";
 
 async function generateOrderNumber(): Promise<string> {
   const year = new Date().getFullYear();
@@ -108,39 +109,46 @@ export async function listOrders(params: {
 }
 
 export async function getOrderById(id: string) {
-  const order = await db.order.findUnique({
-    where: { id },
-    include: {
-      customer: {
-        select: {
-          id: true,
-          customerCode: true,
-          fullName: true,
-          phone: true,
-          whatsapp: true,
-          email: true,
+  const [order, auditLogs] = await Promise.all([
+    db.order.findUnique({
+      where: { id },
+      include: {
+        customer: {
+          select: {
+            id: true,
+            customerCode: true,
+            fullName: true,
+            phone: true,
+            whatsapp: true,
+            email: true,
+          },
         },
-      },
-      shippingAddress: true,
-      items: {
-        orderBy: { createdAt: "asc" },
-        include: {
-          product: {
-            select: {
-              images: {
-                orderBy: { position: "asc" },
-                select: { url: true, altText: true },
+        shippingAddress: true,
+        items: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            product: {
+              select: {
+                images: {
+                  orderBy: { position: "asc" },
+                  select: { url: true, altText: true },
+                },
               },
             },
           },
         },
+        payments: { orderBy: { createdAt: "desc" } },
+        deliveries: { orderBy: { createdAt: "desc" } },
+        invoices: { orderBy: { issuedAt: "desc" } },
+        cancellations: { orderBy: { cancelledAt: "desc" } },
       },
-      payments: { orderBy: { createdAt: "desc" } },
-      deliveries: { orderBy: { createdAt: "desc" } },
-      invoices: { orderBy: { issuedAt: "desc" } },
-      cancellations: { orderBy: { cancelledAt: "desc" } },
-    },
-  });
+    }),
+    db.auditLog.findMany({
+      where: { entity: "Order", entityId: id },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+  ]);
 
   if (!order) return null;
 
@@ -234,6 +242,158 @@ export async function getOrderById(id: string) {
       reason: c.reason,
       cancelledAt: c.cancelledAt.toISOString(),
     })),
+    timeline: await (async () => {
+      type TimelineTone = "default" | "success" | "warning" | "gold";
+      const events: {
+        id: string;
+        title: string;
+        detail?: string;
+        link?: string;
+        attachmentUrl?: string;
+        attachmentName?: string;
+        attachmentMime?: string;
+        tone: TimelineTone;
+        at: string;
+      }[] = [];
+
+      for (const p of order.payments) {
+        events.push({
+          id: `pay-${p.id}`,
+          title:
+            p.status === "PAID"
+              ? `Payment received · AED ${Number(p.amount).toFixed(2)}`
+              : `Payment ${p.status.toLowerCase()} · AED ${Number(p.amount).toFixed(2)}`,
+          detail: `${p.method}${p.reference ? ` · Ref: ${p.reference}` : ""}`,
+          tone: p.status === "PAID" ? "success" : "warning",
+          at: (p.paidAt ?? p.createdAt).toISOString(),
+        });
+      }
+
+      for (const d of order.deliveries) {
+        events.push({
+          id: `del-${d.id}`,
+          title: `Fulfilled via ${d.courierName}`,
+          detail: d.trackingNumber
+            ? `Tracking: ${d.trackingNumber}`
+            : d.notes ?? undefined,
+          tone: "gold",
+          at: (d.dispatchedAt ?? d.createdAt).toISOString(),
+        });
+      }
+
+      for (const inv of order.invoices) {
+        events.push({
+          id: `inv-${inv.id}`,
+          title: `Tax Invoice ${inv.invoiceNumber} generated`,
+          detail: `Total: ${inv.currency} ${Number(inv.totalAmount).toFixed(2)}`,
+          tone: "default",
+          at: inv.issuedAt.toISOString(),
+        });
+      }
+
+      for (const c of order.cancellations) {
+        events.push({
+          id: `can-${c.id}`,
+          title: "Order cancelled",
+          detail: c.reason,
+          tone: "warning",
+          at: c.cancelledAt.toISOString(),
+        });
+      }
+
+      for (const log of auditLogs) {
+        const meta = (log.metadata ?? {}) as Record<string, unknown>;
+        if (log.action === "order.paymob_link_created") {
+          events.push({
+            id: `aud-${log.id}`,
+            title: `Paymob payment link created`,
+            detail:
+              typeof meta.amountAed === "number"
+                ? `Amount: AED ${meta.amountAed.toFixed(2)}`
+                : undefined,
+            link:
+              typeof meta.checkoutUrl === "string"
+                ? meta.checkoutUrl
+                : undefined,
+            tone: "gold",
+            at: log.createdAt.toISOString(),
+          });
+        } else if (log.action === "order.items_updated") {
+          events.push({
+            id: `aud-${log.id}`,
+            title: "Order items & pricing updated",
+            detail:
+              typeof meta.totalAmount === "number"
+                ? `New Total: AED ${meta.totalAmount.toFixed(2)}`
+                : undefined,
+            tone: "default",
+            at: log.createdAt.toISOString(),
+          });
+        } else if (log.action === "order.details_updated") {
+          events.push({
+            id: `aud-${log.id}`,
+            title: "Priority, delivery date or label updated",
+            detail: meta.customLabel
+              ? `Label: ${String(meta.customLabel)}`
+              : undefined,
+            tone: "default",
+            at: log.createdAt.toISOString(),
+          });
+        } else if (log.action === "order.status_updated") {
+          events.push({
+            id: `aud-${log.id}`,
+            title: `Order status changed to ${String(meta.status ?? "")}`,
+            tone: "default",
+            at: log.createdAt.toISOString(),
+          });
+        } else if (log.action === "order.timeline_note") {
+          const r2Key =
+            typeof meta.r2Key === "string" ? meta.r2Key : null;
+          let attachmentUrl: string | undefined;
+          if (r2Key && isR2Configured()) {
+            try {
+              attachmentUrl = await createPresignedDownloadUrl({
+                key: r2Key,
+                expiresInSeconds: 300,
+              });
+            } catch {
+              attachmentUrl = undefined;
+            }
+          }
+          const noteText =
+            typeof meta.note === "string" && meta.note.trim()
+              ? meta.note.trim()
+              : undefined;
+          const fileName =
+            typeof meta.fileName === "string" ? meta.fileName : undefined;
+          const mimeType =
+            typeof meta.mimeType === "string" ? meta.mimeType : undefined;
+
+          events.push({
+            id: `aud-${log.id}`,
+            title: noteText ?? `Attachment added: ${fileName ?? "File"}`,
+            detail: noteText && fileName ? `Attachment: ${fileName}` : undefined,
+            attachmentUrl,
+            attachmentName: fileName,
+            attachmentMime: mimeType,
+            tone: "default",
+            at: log.createdAt.toISOString(),
+          });
+        }
+      }
+
+      events.push({
+        id: `created-${order.id}`,
+        title: `Order ${order.orderNumber} created`,
+        detail: `Source: ${order.source} · Total: ${order.currency} ${totalAmountNum.toFixed(2)}`,
+        tone: "default",
+        at: order.orderedAt.toISOString(),
+      });
+
+      return events.sort(
+        (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()
+      );
+    })(),
   };
 }
 

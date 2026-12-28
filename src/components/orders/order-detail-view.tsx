@@ -16,17 +16,19 @@ import {
   Gift,
   Link2,
   MapPin,
-  MessageSquare,
   PackageCheck,
+  Paperclip,
   Plus,
   Printer,
   Scissors,
   Search,
+  Send,
   Shirt,
   Sparkles,
   Tag,
   Trash2,
   User,
+  X,
 } from "lucide-react";
 
 const CUSTOM_LABEL_PRESETS = [
@@ -115,6 +117,17 @@ export interface OrderDetailData {
     totalAmount: number;
     currency: string;
     issuedAt: string;
+  }[];
+  timeline?: {
+    id: string;
+    title: string;
+    detail?: string;
+    link?: string;
+    attachmentUrl?: string;
+    attachmentName?: string;
+    attachmentMime?: string;
+    tone: "default" | "success" | "warning" | "gold";
+    at: string;
   }[];
 }
 
@@ -213,6 +226,9 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     String(order.pendingAmount > 0 ? order.pendingAmount : order.totalAmount)
   );
   const [generatingPaymob, setGeneratingPaymob] = React.useState(false);
+  const [timelineNote, setTimelineNote] = React.useState("");
+  const [timelineFile, setTimelineFile] = React.useState<File | null>(null);
+  const [postingTimeline, setPostingTimeline] = React.useState(false);
   const [paymobInfo, setPaymobInfo] = React.useState<{
     url: string;
     amountAed: number;
@@ -412,6 +428,102 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     }
   }
 
+  async function handlePostTimeline(e: React.FormEvent) {
+    e.preventDefault();
+    if (!timelineNote.trim() && !timelineFile) return;
+
+    setPostingTimeline(true);
+    try {
+      let r2Key: string | null = null;
+      let fileName: string | null = null;
+      let mimeType: string | null = null;
+
+      if (timelineFile) {
+        const presignRes = await fetch(
+          `/api/orders/${order.id}/timeline/presign`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fileName: timelineFile.name,
+              mimeType: timelineFile.type || "application/octet-stream",
+              fileSize: timelineFile.size,
+            }),
+          }
+        );
+        const presignData = (await presignRes.json()) as {
+          uploadUrl?: string;
+          r2Key?: string;
+          error?: string;
+        };
+        if (!presignRes.ok || !presignData.uploadUrl || !presignData.r2Key) {
+          toast({
+            tone: "error",
+            title: "Attachment Upload Failed",
+            description: presignData.error ?? "Unable to upload file.",
+          });
+          return;
+        }
+
+        const putRes = await fetch(presignData.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": timelineFile.type || "application/octet-stream",
+          },
+          body: timelineFile,
+        });
+        if (!putRes.ok) {
+          toast({
+            tone: "error",
+            title: "Upload Error",
+            description: `Storage upload failed (HTTP ${putRes.status}).`,
+          });
+          return;
+        }
+        r2Key = presignData.r2Key;
+        fileName = timelineFile.name;
+        mimeType = timelineFile.type || "application/octet-stream";
+      }
+
+      const res = await fetch(`/api/orders/${order.id}/timeline`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          note: timelineNote.trim(),
+          r2Key,
+          fileName,
+          mimeType,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Timeline Post Failed",
+          description: data.error ?? "Unable to add timeline entry.",
+        });
+        return;
+      }
+
+      setTimelineNote("");
+      setTimelineFile(null);
+      toast({
+        tone: "success",
+        title: "Added to Timeline",
+        description: "Note and attachment saved to order history.",
+      });
+      router.refresh();
+    } catch {
+      toast({
+        tone: "error",
+        title: "Network Error",
+        description: "Unable to post timeline entry.",
+      });
+    } finally {
+      setPostingTimeline(false);
+    }
+  }
+
   async function handleGeneratePaymobLink(amountAed?: number) {
     setGeneratingPaymob(true);
     try {
@@ -563,26 +675,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               <PackageCheck className="size-3.5 text-brand-gold-deep" />
               <span>Fulfill</span>
             </Button>
-            <Button
-              asChild
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
-            >
-              <a
-                href={`https://wa.me/${(
-                  order.customer.whatsapp || order.customer.phone
-                ).replace(/\D/g, "")}?text=${encodeURIComponent(
-                  `Hello ${order.customer.fullName.split(" ")[0]}, update on your Contessa Collection order ${order.orderNumber} (${formatAED(order.totalAmount)}): current status is ${status}.`
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageSquare className="size-3.5 text-emerald-700" />
-                <span>WhatsApp</span>
-              </a>
-            </Button>
           </div>
         </div>
       </div>
@@ -620,20 +712,6 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 <a href={paymobInfo.url} target="_blank" rel="noreferrer">
                   <ExternalLink className="size-3.5" />
                   <span>Open</span>
-                </a>
-              </Button>
-              <Button asChild size="sm" variant="default">
-                <a
-                  href={`https://wa.me/${(
-                    order.customer.whatsapp || order.customer.phone
-                  ).replace(/\D/g, "")}?text=${encodeURIComponent(
-                    `Hello ${order.customer.fullName.split(" ")[0]}, please complete payment of ${formatAED(paymobInfo.amountAed)} for your Contessa Collection order ${order.orderNumber} using this secure link:\n${paymobInfo.url}`
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <MessageSquare className="size-3.5" />
-                  <span>Send WhatsApp</span>
                 </a>
               </Button>
             </div>
@@ -1131,6 +1209,185 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                       {savingItems ? "Saving..." : "Save Order Changes"}
                     </Button>
                   </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Shopify-style Order Timeline */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Clock className="size-4 text-brand-gold-deep" />
+                <span>Timeline</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {/* Timeline Comment & Attachment Composer */}
+              <form
+                onSubmit={handlePostTimeline}
+                className="rounded-xl border border-border bg-secondary/30 p-3 space-y-2.5"
+              >
+                <Input
+                  placeholder="Leave a comment or note on this order..."
+                  value={timelineNote}
+                  onChange={(e) => setTimelineNote(e.target.value)}
+                />
+                {timelineFile && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs">
+                    <span className="truncate font-medium text-foreground">
+                      {timelineFile.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTimelineFile(null)}
+                      className="text-muted-foreground hover:text-destructive cursor-pointer"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer transition-colors">
+                    <Paperclip className="size-3.5 text-brand-gold-deep" />
+                    <span>Attach Image / File</span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf,.txt"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        if (f) setTimelineFile(f);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={
+                      postingTimeline || (!timelineNote.trim() && !timelineFile)
+                    }
+                    className="h-8 min-h-8 px-3 text-xs gap-1.5"
+                  >
+                    <Send className="size-3" />
+                    <span>{postingTimeline ? "Posting..." : "Post"}</span>
+                  </Button>
+                </div>
+              </form>
+
+              {order.timeline && order.timeline.length > 0 && (
+                <div className="relative space-y-4 pl-5 before:absolute before:left-[7px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-border">
+                  {order.timeline.map((ev) => {
+                    const dotColor =
+                      ev.tone === "success"
+                        ? "bg-emerald-500 ring-emerald-100"
+                        : ev.tone === "warning"
+                          ? "bg-rose-500 ring-rose-100"
+                          : ev.tone === "gold"
+                            ? "bg-brand-gold ring-amber-100"
+                            : "bg-stone-400 ring-stone-100";
+                    const isImageAttachment = Boolean(
+                      ev.attachmentUrl &&
+                        ev.attachmentMime?.startsWith("image/")
+                    );
+                    return (
+                      <div key={ev.id} className="relative space-y-0.5">
+                        <span
+                          className={`absolute -left-5 top-1.5 size-3.5 rounded-full ring-4 ${dotColor}`}
+                        />
+                        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs font-semibold text-foreground">
+                            {ev.title}
+                          </p>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {new Date(ev.at).toLocaleString("en-GB", {
+                              timeZone: "Asia/Dubai",
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                        {ev.detail && (
+                          <p className="text-xs text-muted-foreground">
+                            {ev.detail}
+                          </p>
+                        )}
+                        {ev.attachmentUrl && (
+                          <div className="pt-1.5">
+                            {isImageAttachment ? (
+                              <a
+                                href={ev.attachmentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={ev.attachmentUrl}
+                                  alt={ev.attachmentName ?? "Attachment"}
+                                  className="h-24 w-24 rounded-xl object-cover border border-border hover:opacity-90 transition-opacity"
+                                />
+                              </a>
+                            ) : (
+                              <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="h-7 min-h-7 px-2.5 text-[11px] gap-1.5"
+                              >
+                                <a
+                                  href={ev.attachmentUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <FileText className="size-3" />
+                                  <span>
+                                    {ev.attachmentName ?? "Open File"}
+                                  </span>
+                                </a>
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        {ev.link && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 min-h-7 px-2 text-[11px] gap-1"
+                              onClick={() => {
+                                navigator.clipboard.writeText(ev.link!);
+                                toast({
+                                  tone: "success",
+                                  title: "Copied",
+                                  description: "Payment link copied.",
+                                });
+                              }}
+                            >
+                              <Copy className="size-3" />
+                              <span>Copy Link</span>
+                            </Button>
+                            <Button
+                              asChild
+                              size="sm"
+                              variant="outline"
+                              className="h-7 min-h-7 px-2 text-[11px] gap-1"
+                            >
+                              <a href={ev.link} target="_blank" rel="noreferrer">
+                                <ExternalLink className="size-3" />
+                                <span>Open Link</span>
+                              </a>
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

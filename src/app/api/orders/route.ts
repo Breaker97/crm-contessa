@@ -80,11 +80,23 @@ export async function POST(request: NextRequest) {
           quantity: it.quantity,
         })),
         notificationUrl: `${origin}/api/webhooks/paymob`,
-        redirectionUrl: `${origin}/orders/${created.id}`,
+        redirectionUrl: `${origin}/payment/result?orderId=${created.id}`,
       });
 
       if (paymobRes.ok && paymobRes.checkoutUrl) {
         paymobCheckoutUrl = paymobRes.checkoutUrl;
+        await recordAuditLog({
+          adminId: session.sub !== "env-admin" ? session.sub : null,
+          action: "order.paymob_link_created",
+          entity: "Order",
+          entityId: created.id,
+          metadata: {
+            orderNumber: created.orderNumber,
+            amountAed: Number(created.totalAmount),
+            intentionId: paymobRes.intentionId ?? null,
+            checkoutUrl: paymobRes.checkoutUrl,
+          },
+        });
       } else {
         paymobError = paymobRes.error ?? "Unable to generate Paymob link.";
       }

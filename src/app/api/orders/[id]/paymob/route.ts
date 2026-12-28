@@ -121,7 +121,7 @@ export async function POST(
             },
           ],
     notificationUrl: `${origin}/api/webhooks/paymob`,
-    redirectionUrl: `${origin}/orders/${order.id}`,
+    redirectionUrl: `${origin}/payment/result?orderId=${order.id}`,
   });
 
   if (!result.ok || !result.checkoutUrl) {
@@ -140,6 +140,7 @@ export async function POST(
       orderNumber: order.orderNumber,
       amountAed: linkAmount,
       intentionId: result.intentionId ?? null,
+      checkoutUrl: result.checkoutUrl,
     },
   });
 

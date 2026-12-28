@@ -505,6 +505,17 @@ export async function sendCustomerMessage(
     });
 
     const env = getEnv();
+  const appOrigin = (
+    env.APP_URL && !env.APP_URL.includes("localhost")
+      ? env.APP_URL
+      : "https://crm.contessacollection.com"
+  ).replace(/\/+$/, "");
+
+  const toAbsoluteImageUrl = (url: string | null) => {
+    if (!url) return null;
+    if (url.startsWith("/")) return `${appOrigin}${url}`;
+    return url;
+  };
     let finalRecord = msg;
 
     if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
@@ -547,6 +558,17 @@ export async function sendCustomerMessage(
   }
 
   const env = getEnv();
+  const appOrigin = (
+    env.APP_URL && !env.APP_URL.includes("localhost")
+      ? env.APP_URL
+      : "https://crm.contessacollection.com"
+  ).replace(/\/+$/, "");
+
+  const toAbsoluteImageUrl = (url: string | null) => {
+    if (!url) return null;
+    if (url.startsWith("/")) return `${appOrigin}${url}`;
+    return url;
+  };
   const emailSubject =
     input.subject.trim() || "Message from Contessa Collection";
 
@@ -667,6 +689,17 @@ export async function dispatchOrderCreatedNotifications(order: {
   ]);
 
   const env = getEnv();
+  const appOrigin = (
+    env.APP_URL && !env.APP_URL.includes("localhost")
+      ? env.APP_URL
+      : "https://crm.contessacollection.com"
+  ).replace(/\/+$/, "");
+
+  const toAbsoluteImageUrl = (url: string | null) => {
+    if (!url) return null;
+    if (url.startsWith("/")) return `${appOrigin}${url}`;
+    return url;
+  };
   const toPhone = order.customer.whatsapp || order.customer.phone;
 
   // 1. WhatsApp Order Confirmation
@@ -724,11 +757,6 @@ export async function dispatchOrderCreatedNotifications(order: {
       },
     });
 
-    const appOrigin = (env.APP_URL || "https://crm.contessacollection.com").replace(
-      /\/+$/,
-      ""
-    );
-
     const html = fullOrder
       ? (() => {
           const paidAmount = Number(
@@ -759,7 +787,7 @@ export async function dispatchOrderCreatedNotifications(order: {
             items: fullOrder.items.map((it) => {
               const images = it.product?.images ?? [];
               const colorLower = it.colorSnapshot?.trim().toLowerCase() ?? "";
-              const imageUrl =
+              const rawImageUrl =
                 (colorLower
                   ? images.find((img) =>
                       img.altText?.toLowerCase().includes(colorLower)
@@ -773,7 +801,7 @@ export async function dispatchOrderCreatedNotifications(order: {
                 colorSnapshot: it.colorSnapshot,
                 quantity: it.quantity,
                 totalPrice: Number(it.totalPrice),
-                imageUrl,
+                imageUrl: toAbsoluteImageUrl(rawImageUrl),
               };
             }),
           });
@@ -833,6 +861,7 @@ export async function dispatchOrderFulfilledNotifications(params: {
         },
       },
       shippingAddress: true,
+      payments: { where: { status: "PAID" }, select: { amount: true } },
       items: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -851,9 +880,11 @@ export async function dispatchOrderFulfilledNotifications(params: {
 
   if (!order) return;
 
+  const firstName =
+    order.customer.fullName.trim().split(/\s+/)[0] || order.customer.fullName;
   const tracking = params.trackingNumber?.trim() || "Assigned by courier";
   const vars: Record<string, string> = {
-    name: order.customer.fullName,
+    name: firstName,
     orderNumber: order.orderNumber,
     courier: params.courierName,
     tracking,
@@ -865,6 +896,17 @@ export async function dispatchOrderFulfilledNotifications(params: {
   ]);
 
   const env = getEnv();
+  const appOrigin = (
+    env.APP_URL && !env.APP_URL.includes("localhost")
+      ? env.APP_URL
+      : "https://crm.contessacollection.com"
+  ).replace(/\/+$/, "");
+
+  const toAbsoluteImageUrl = (url: string | null) => {
+    if (!url) return null;
+    if (url.startsWith("/")) return `${appOrigin}${url}`;
+    return url;
+  };
   const toPhone = order.customer.whatsapp || order.customer.phone;
 
   // 1. WhatsApp "Order on the way" notification via Meta Cloud API
@@ -901,16 +943,34 @@ export async function dispatchOrderFulfilledNotifications(params: {
   // 2. Email "Order on the way" notification via Resend
   if (order.customer.email && emailTpl) {
     const subject = renderTemplate(emailTpl.subject, vars);
-    const appOrigin = (env.APP_URL || "https://crm.contessacollection.com").replace(
-      /\/+$/,
-      ""
-    );
+    const appOrigin = (
+      env.APP_URL && !env.APP_URL.includes("localhost")
+        ? env.APP_URL
+        : "https://crm.contessacollection.com"
+    ).replace(/\/+$/, "");
     const logoUrl = `${appOrigin}/logo/logo.png`;
+    const paidAmount = Number(
+      order.payments
+        .reduce((sum, p) => sum + Number(p.amount), 0)
+        .toFixed(2)
+    );
+    const totalAmountNum = Number(order.totalAmount);
+    const pendingAmount = Math.max(
+      0,
+      Number((totalAmountNum - paidAmount).toFixed(2))
+    );
+    const paymentLabel =
+      order.paymentStatus === "PAID"
+        ? "Paid in full"
+        : order.paymentStatus === "PARTIALLY_PAID"
+          ? `Partially paid (${escapeHtml(formatAED(paidAmount))})`
+          : "Due on delivery (COD)";
+
     const itemsHtml = order.items
       .map((it) => {
         const images = it.product?.images ?? [];
         const colorLower = it.colorSnapshot?.trim().toLowerCase() ?? "";
-        const imageUrl =
+        const rawUrl =
           (colorLower
             ? images.find((img) =>
                 img.altText?.toLowerCase().includes(colorLower)
@@ -918,6 +978,8 @@ export async function dispatchOrderFulfilledNotifications(params: {
             : null) ??
           images[0]?.url ??
           null;
+        const imageUrl =
+          rawUrl && rawUrl.startsWith("/") ? `${appOrigin}${rawUrl}` : rawUrl;
         const thumb = imageUrl
           ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(it.titleSnapshot)}" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;" />`
           : `<div style="width:48px;height:48px;border-radius:8px;border:1px solid #e7e5e4;background:#faf8f5;text-align:center;line-height:48px;color:#a8a29e;">&#128087;</div>`;
@@ -926,6 +988,9 @@ export async function dispatchOrderFulfilledNotifications(params: {
             <td style="padding:10px 0;border-bottom:1px solid #f0ede8;width:60px;">${thumb}</td>
             <td style="padding:10px 8px;border-bottom:1px solid #f0ede8;font-size:14px;color:#1c1917;">
               <strong>${escapeHtml(it.titleSnapshot)}</strong> &times; ${it.quantity}
+            </td>
+            <td style="padding:10px 0;border-bottom:1px solid #f0ede8;text-align:right;font-size:14px;font-weight:600;color:#1c1917;white-space:nowrap;">
+              ${escapeHtml(formatAED(Number(it.totalPrice)))}
             </td>
           </tr>`;
       })
@@ -953,7 +1018,7 @@ export async function dispatchOrderFulfilledNotifications(params: {
             <td style="padding:8px 32px 24px 32px;">
               <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Your order is on the way!</h1>
               <p style="margin:0 0 18px 0;font-size:14px;line-height:1.55;color:#57534e;">
-                Dear ${escapeHtml(order.customer.fullName)}, your Contessa Collection order has been dispatched and is on its way to you.
+                Dear ${escapeHtml(firstName)}, your Contessa Collection order has been dispatched and is on its way to you.
               </p>
               <div style="background-color:#faf8f5;border:1px solid #ece7df;border-radius:10px;padding:14px 16px;font-size:13px;color:#1c1917;margin-bottom:20px;">
                 <div><strong>Courier:</strong> ${escapeHtml(params.courierName)}</div>
@@ -966,8 +1031,32 @@ export async function dispatchOrderFulfilledNotifications(params: {
           </tr>
           <tr>
             <td style="padding:8px 32px 24px 32px;">
-              <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:600;color:#1c1917;">Items in this shipment</h2>
+              <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:600;color:#1c1917;">Items &amp; Payment Summary</h2>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${itemsHtml}</table>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;">
+                <tr>
+                  <td width="45%"></td>
+                  <td width="55%">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;color:#57534e;">
+                      <tr>
+                        <td style="padding:3px 0;">Order Total</td>
+                        <td style="padding:3px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(totalAmountNum))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:3px 0;color:#15803d;font-weight:600;">Total Paid</td>
+                        <td style="padding:3px 0;text-align:right;color:#15803d;font-weight:600;">${escapeHtml(formatAED(paidAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:3px 0;font-weight:600;color:#1c1917;">Balance Due</td>
+                        <td style="padding:3px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(pendingAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td colspan="2" style="padding-top:6px;font-size:12px;color:#78716c;">Payment: ${paymentLabel}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>

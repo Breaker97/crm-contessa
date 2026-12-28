@@ -562,18 +562,6 @@ export function CreateOrderSheet({
                         <span>Open Checkout</span>
                       </a>
                     </Button>
-                    <Button asChild size="sm" variant="default">
-                      <a
-                        href={`https://wa.me/${lookupPhone.replace(/\D/g, "")}?text=${encodeURIComponent(
-                          `Hello ${fullName.split(" ")[0] || "there"}, please complete your payment of ${formatAED(createdLinkResult.totalAmount)} for Contessa Collection order ${createdLinkResult.orderNumber}:\n${createdLinkResult.checkoutUrl}`
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <MessageSquare className="size-3.5" />
-                        <span>Send via WhatsApp</span>
-                      </a>
-                    </Button>
                   </div>
                 </div>
               ) : (

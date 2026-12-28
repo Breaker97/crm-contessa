@@ -57,12 +57,24 @@ export async function PATCH(
       items: parsed.data.items,
     });
 
+    const action = parsed.data.items
+      ? "order.items_updated"
+      : parsed.data.isUrgent !== undefined ||
+          parsed.data.expectedDeliveryDate !== undefined ||
+          parsed.data.customLabel !== undefined
+        ? "order.details_updated"
+        : "order.status_updated";
+
     await recordAuditLog({
       adminId: session.sub !== "env-admin" ? session.sub : null,
-      action: "order.status_updated",
+      action,
       entity: "Order",
       entityId: updated.id,
-      metadata: { status: updated.status },
+      metadata: {
+        status: updated.status,
+        totalAmount: Number(updated.totalAmount),
+        customLabel: updated.customLabel,
+      },
     });
 
     return NextResponse.json({ ok: true, order: updated });

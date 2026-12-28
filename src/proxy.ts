@@ -6,11 +6,13 @@ import {
 
 const PUBLIC_PATHS = [
   "/login",
+  "/payment/result",
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/challenge",
   "/api/health",
   "/api/webhooks/paymob",
+  "/api/payments/retry",
 ];
 
 function isPublicPath(pathname: string): boolean {
