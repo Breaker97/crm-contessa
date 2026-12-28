@@ -30,7 +30,7 @@ const DEFAULTS: Omit<AllSettingsSnapshot, "integrations"> = {
     trnNumber: "",
     phone: "",
     email: "",
-    address: "Dubai, United Arab Emirates",
+    address: "Ajman, United Arab Emirates",
   },
   currency: {
     defaultCurrency: "AED",

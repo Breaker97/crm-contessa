@@ -89,7 +89,7 @@ export function AppShell({ adminName, adminEmail, children }: AppShellProps) {
     setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
+      router.push("/");
       router.refresh();
     } finally {
       setLoggingOut(false);

@@ -39,6 +39,8 @@ export const createExchangeSchema = z.object({
   orderId: z.string().trim().min(1, "Order is required"),
   reason: z.string().trim().min(2, "Reason is required").max(500),
   notes: z.string().trim().max(1000).optional().default(""),
+  customPrice: z.coerce.number().min(0).default(0),
+  deliveryCharge: z.coerce.number().min(0).default(0),
   items: z
     .array(
       z.object({

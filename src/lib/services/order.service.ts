@@ -466,10 +466,10 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
   const discountAmount = Number(Math.min(subtotal, rawDiscount).toFixed(2));
 
   const taxable = Math.max(0, subtotal - discountAmount);
-  // Mandatory 5% UAE VAT computed on the server
-  const vatAmount = Number((taxable * 0.05).toFixed(2));
+  // 5% UAE VAT is included in item prices (vat = taxable * 5 / 105)
+  const vatAmount = Number(((taxable * 5) / 105).toFixed(2));
   const totalAmount = Number(
-    (taxable + vatAmount + Math.max(0, input.shippingFee)).toFixed(2)
+    (taxable + Math.max(0, input.shippingFee)).toFixed(2)
   );
 
   const expectedDate = input.expectedDeliveryDate?.trim()
@@ -718,14 +718,14 @@ export async function updateOrderStatus(params: {
         )
       );
       const taxableBase = Math.max(0, nextSubtotal - nextDiscount);
-      nextVat = Number((taxableBase * 0.05).toFixed(2));
+      nextVat = Number(((taxableBase * 5) / 105).toFixed(2));
       nextShipping = Math.max(
         0,
         params.shippingFee !== undefined
           ? params.shippingFee
           : Number(existing.shippingFee)
       );
-      nextTotal = Number((taxableBase + nextVat + nextShipping).toFixed(2));
+      nextTotal = Number((taxableBase + nextShipping).toFixed(2));
 
       const paidAmount = existing.payments.reduce(
         (sum, p) => sum + Number(p.amount),

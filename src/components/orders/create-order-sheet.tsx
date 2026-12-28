@@ -300,8 +300,8 @@ export function CreateOrderSheet({
       ? Math.max(0, Number(customShippingFee || 0))
       : Number(shippingOption || 0);
   const taxable = Math.max(0, subtotal - discount);
-  const vat = includeVat ? Number((taxable * 0.05).toFixed(2)) : 0;
-  const total = Number((taxable + vat + shipping).toFixed(2));
+  const vat = includeVat ? Number(((taxable * 5) / 105).toFixed(2)) : 0;
+  const total = Number((taxable + shipping).toFixed(2));
 
   function handleSelectProduct(idx: number, prodId: string) {
     const product = products.find((p) => p.id === prodId);
@@ -1113,7 +1113,7 @@ export function CreateOrderSheet({
                       </div>
                     )}
                     <div className="flex justify-between text-muted-foreground">
-                      <span>UAE VAT (5% · Mandatory)</span>
+                      <span>Included UAE VAT (5%)</span>
                       <span className="font-mono">{formatAED(vat)}</span>
                     </div>
                     {shipping > 0 && (

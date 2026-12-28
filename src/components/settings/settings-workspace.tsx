@@ -78,7 +78,7 @@ export function SettingsWorkspace({
     String(initialSettings.company.email ?? "")
   );
   const [companyAddress, setCompanyAddress] = React.useState(
-    String(initialSettings.company.address ?? "Dubai, United Arab Emirates")
+    String(initialSettings.company.address ?? "Ajman, United Arab Emirates")
   );
 
   // 3. Currency & VAT

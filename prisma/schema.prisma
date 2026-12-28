@@ -538,6 +538,8 @@ model Exchange {
   status         ExchangeStatus @default(REQUESTED)
   reason         String
   notes          String?
+  customPrice    Decimal        @default(0) @db.Decimal(12, 2)
+  deliveryCharge Decimal        @default(0) @db.Decimal(12, 2)
   requestedAt    DateTime       @default(now())
   completedAt    DateTime?
   createdAt      DateTime       @default(now())

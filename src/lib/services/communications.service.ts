@@ -2,7 +2,9 @@ import { db } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { sendEmailViaResend } from "@/lib/integrations/resend";
 import {
+  isWhatsAppGatewayConfigured,
   sendWhatsAppMessage,
+  sendWhatsAppTemplateViaGateway,
   submitWhatsAppTemplateToMeta,
 } from "@/lib/integrations/whatsapp";
 import { enqueueJob, QUEUE_NAMES } from "@/lib/queue/queues";
@@ -19,14 +21,14 @@ const DEFAULT_WHATSAPP_TEMPLATES = [
     name: "Order Confirmation",
     language: "en",
     bodyText:
-      "Hello {{name}}, thank you for your Contessa Collection order {{orderNumber}} ({{total}}). We are preparing your order.",
+      "Hello {{name}},\n\nYour order has been successfully placed.\n\nOrder ID: {{orderNumber}}\nItem: {{itemsSummary}}\nOrder Amount: {{total}}\n\nThe order is currently being processed and will be delivered within 5–21 business days.\n\nFor any queries, please contact Contessa Collection support.",
   },
   {
     key: "order_tailoring",
     name: "In Tailoring Update",
     language: "en",
     bodyText:
-      "Hello {{name}}, your Contessa Collection order {{orderNumber}} is now in tailoring at our Dubai atelier.",
+      "Hello {{name}}, your Contessa Collection order {{orderNumber}} is now in tailoring at our Ajman atelier.",
   },
   {
     key: "order_shipped",
@@ -244,7 +246,7 @@ function buildOrderConfirmationEmailHtml(params: {
             <td style="padding:8px 32px 24px 32px;">
               <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Thank you for your purchase!</h1>
               <p style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:#57534e;">
-                We&rsquo;re getting your order ready at our Dubai atelier. We will notify you as soon as it has been dispatched.
+                We&rsquo;re getting your order ready at our Ajman atelier. We will notify you as soon as it has been dispatched.
               </p>
               <a href="https://contessacollection.com" target="_blank" rel="noreferrer" style="display:inline-block;background-color:#c6972c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">
                 Visit our store
@@ -281,7 +283,7 @@ function buildOrderConfirmationEmailHtml(params: {
                         <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.shippingFee))}</td>
                       </tr>
                       <tr>
-                        <td style="padding:4px 0;">UAE VAT (5%)</td>
+                        <td style="padding:4px 0;">Included UAE VAT (5%)</td>
                         <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.vatAmount))}</td>
                       </tr>
                       <tr>
@@ -677,16 +679,32 @@ export async function dispatchOrderCreatedNotifications(order: {
 }) {
   await ensureDefaultTemplates();
 
+  const [waTpl, emailTpl, orderItems] = await Promise.all([
+    db.whatsAppTemplate.findUnique({ where: { key: "order_created" } }),
+    db.emailTemplate.findUnique({ where: { key: "order_created" } }),
+    db.orderItem.findMany({
+      where: { orderId: order.id },
+      select: { titleSnapshot: true, quantity: true },
+    }),
+  ]);
+
+  const itemsSummary =
+    orderItems.length > 0
+      ? orderItems
+          .map((it) =>
+            it.quantity > 1
+              ? `${it.titleSnapshot} ×${it.quantity}`
+              : it.titleSnapshot
+          )
+          .join(", ")
+      : "Custom Abaya / Dress";
+
   const vars: Record<string, string> = {
     name: order.customer.fullName,
     orderNumber: order.orderNumber,
+    itemsSummary,
     total: formatAED(Number(order.totalAmount)),
   };
-
-  const [waTpl, emailTpl] = await Promise.all([
-    db.whatsAppTemplate.findUnique({ where: { key: "order_created" } }),
-    db.emailTemplate.findUnique({ where: { key: "order_created" } }),
-  ]);
 
   const env = getEnv();
   const appOrigin = (
@@ -715,7 +733,27 @@ export async function dispatchOrderCreatedNotifications(order: {
       },
     });
 
-    if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+    if (isWhatsAppGatewayConfigured()) {
+      const waRes = await sendWhatsAppTemplateViaGateway({
+        toPhone,
+        templateName: env.WHATSAPP_ORDER_CREATED_TEMPLATE_NAME || waTpl.key,
+        languageCode: waTpl.language || "en",
+        bodyParams: [vars.name, vars.orderNumber, vars.itemsSummary, vars.total],
+      });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    } else if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
       const waRes = await sendWhatsAppMessage({ toPhone, bodyText });
       await db.whatsAppMessage.update({
         where: { id: waRecord.id },
@@ -909,7 +947,7 @@ export async function dispatchOrderFulfilledNotifications(params: {
   };
   const toPhone = order.customer.whatsapp || order.customer.phone;
 
-  // 1. WhatsApp "Order on the way" notification via Meta Cloud API
+  // 1. WhatsApp "Order on the way" notification via Meta Cloud API or External Gateway
   if (toPhone && waTpl) {
     const bodyText = renderTemplate(waTpl.bodyText, vars);
     const waRecord = await db.whatsAppMessage.create({
@@ -922,7 +960,27 @@ export async function dispatchOrderFulfilledNotifications(params: {
       },
     });
 
-    if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+    if (isWhatsAppGatewayConfigured()) {
+      const waRes = await sendWhatsAppTemplateViaGateway({
+        toPhone,
+        templateName: waTpl.key,
+        languageCode: waTpl.language || "en",
+        bodyParams: [vars.name, vars.orderNumber, vars.courier, vars.tracking],
+      });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    } else if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
       const waRes = await sendWhatsAppMessage({ toPhone, bodyText });
       await db.whatsAppMessage.update({
         where: { id: waRecord.id },

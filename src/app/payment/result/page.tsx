@@ -57,7 +57,7 @@ async function PaymentResultContent({
               Thank You for Your Payment!
             </h1>
             <p className="text-sm text-stone-600">
-              Your payment has been confirmed. Our Dubai atelier is preparing
+              Your payment has been confirmed. Our Ajman atelier is preparing
               your order and you will receive an update shortly.
             </p>
           </div>

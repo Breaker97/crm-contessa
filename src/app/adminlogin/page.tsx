@@ -1,7 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, CheckCircle2, KeyRound, Loader2, ShieldCheck, UserCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronRight,
+  Loader2,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,8 +28,17 @@ export default function SecretAdminLoginPage() {
   const [sendingOtp, setSendingOtp] = React.useState(false);
   const [otpSentInfo, setOtpSentInfo] = React.useState<string | null>(null);
   const [otp, setOtp] = React.useState("");
+  const [cooldown, setCooldown] = React.useState(0);
   const [verifying, setVerifying] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   React.useEffect(() => {
     fetch("/api/auth/otp")
@@ -51,11 +67,19 @@ export default function SecretAdminLoginPage() {
       });
       const data = await res.json();
       if (!res.ok) {
+        if (typeof data.cooldownSeconds === "number" && data.cooldownSeconds > 0) {
+          setCooldown(data.cooldownSeconds);
+        }
         setError(data.error ?? "Unable to send OTP.");
-        setSelectedAdmin(null);
+        if (res.status !== 429) {
+          setSelectedAdmin(null);
+        }
         return;
       }
 
+      setCooldown(
+        typeof data.cooldownSeconds === "number" ? data.cooldownSeconds : 60
+      );
       const channels = [
         data.sentToWhatsApp ? "WhatsApp" : null,
         data.sentToEmail ? "Email" : null,
@@ -95,127 +119,157 @@ export default function SecretAdminLoginPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#faf8f5] flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#ece7df] bg-white p-6 sm:p-8 shadow-sm space-y-6">
-        <div className="text-center space-y-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo/logo.png"
-            alt="Contessa Collection"
-            className="mx-auto h-12 w-auto"
-          />
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#faf8f5] border border-[#ece7df] px-3 py-1 text-[11px] font-medium text-stone-600">
-            <ShieldCheck className="size-3.5 text-[#b58924]" />
-            <span>Authorized Admin OTP Access</span>
-          </div>
-          <h1 className="text-xl font-semibold text-stone-900">
-            {selectedAdmin ? `Verify ${selectedAdmin.name}` : "Select Admin Profile"}
-          </h1>
-          <p className="text-xs text-stone-500">
-            {selectedAdmin
-              ? "Enter the 6-digit OTP sent to your Email and WhatsApp."
-              : "Choose your name to receive a one-time login code."}
-          </p>
-        </div>
+    <div className="min-h-dvh bg-[radial-gradient(ellipse_at_top,_#f6efe2_0%,_#faf8f5_55%,_#f5f0e8_100%)] flex flex-col items-center justify-center px-4 py-8 sm:py-12">
+      <div className="w-full max-w-[420px] overflow-hidden rounded-3xl border border-[#e8dfd1] bg-white/95 shadow-[0_20px_50px_-15px_rgba(158,116,25,0.12)] backdrop-blur-sm">
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#b58924] via-[#d7b25a] to-[#b58924]" />
 
-        {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
-            {error}
-          </div>
-        )}
-
-        {!selectedAdmin ? (
-          <div className="space-y-2.5">
-            {loadingAdmins ? (
-              <div className="flex items-center justify-center py-8 text-xs text-stone-500 gap-2">
-                <Loader2 className="size-4 animate-spin" />
-                <span>Loading profiles...</span>
-              </div>
-            ) : (
-              admins.map((admin) => (
-                <button
-                  key={admin.id}
-                  type="button"
-                  disabled={sendingOtp}
-                  onClick={() => handleSelectAdmin(admin)}
-                  className="flex w-full items-center justify-between rounded-xl border border-[#e7e1d8] bg-[#faf8f5]/60 px-4 py-3.5 text-left transition-all hover:border-[#c6972c] hover:bg-[#faf8f5] active:scale-[0.99] cursor-pointer disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-xl bg-[#c6972c]/15 text-[#9e7419]">
-                      <UserCheck className="size-4" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold text-stone-900">
-                        {admin.name}
-                      </p>
-                      <p className="text-[11px] text-stone-500">
-                        {admin.configured
-                          ? "Send OTP to Email & WhatsApp"
-                          : "Configure email/WhatsApp in env"}
-                      </p>
-                    </div>
-                  </div>
-                  <KeyRound className="size-4 text-stone-400" />
-                </button>
-              ))
-            )}
-          </div>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            {sendingOtp ? (
-              <div className="flex items-center justify-center gap-2 py-4 text-xs text-stone-600">
-                <Loader2 className="size-4 animate-spin text-[#b58924]" />
-                <span>Sending OTP to Email &amp; WhatsApp...</span>
-              </div>
-            ) : (
-              otpSentInfo && (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-                  <CheckCircle2 className="size-4 shrink-0" />
-                  <span>{otpSentInfo}</span>
-                </div>
-              )
-            )}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="otp-code">6-Digit OTP Code</Label>
-              <Input
-                id="otp-code"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                autoFocus
-                placeholder="123456"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                className="text-center font-mono text-lg tracking-[0.4em]"
-              />
+        <div className="p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo/logo.png"
+              alt="Contessa Collection"
+              className="mx-auto h-14 w-auto"
+            />
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#faf6ee] border border-[#e8dcc2] px-3 py-1 text-[11px] font-semibold tracking-wide text-[#8b6514]">
+              <ShieldCheck className="size-3.5 text-[#b58924]" />
+              <span>Authorized Area</span>
             </div>
+            <div className="space-y-1">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-stone-900">
+                {selectedAdmin
+                  ? `Verify ${selectedAdmin.name}`
+                  : "Welcome Back"}
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500">
+                {selectedAdmin
+                  ? "Enter the 6-digit code sent to your Email & WhatsApp."
+                  : "Select your profile to receive a one-time login code."}
+              </p>
+            </div>
+          </div>
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={verifying || sendingOtp || otp.length !== 6}
-            >
-              {verifying ? "Verifying..." : "Verify & Sign In"}
-            </Button>
+          {error && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+              {error}
+            </div>
+          )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedAdmin(null);
-                setOtp("");
-                setOtpSentInfo(null);
-                setError(null);
-              }}
-              className="flex w-full items-center justify-center gap-1.5 text-xs text-stone-500 hover:text-stone-900 cursor-pointer"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>Choose a different admin</span>
-            </button>
-          </form>
-        )}
+          {!selectedAdmin ? (
+            <div className="space-y-2.5">
+              {loadingAdmins ? (
+                <div className="flex items-center justify-center py-10 text-xs text-stone-500 gap-2">
+                  <Loader2 className="size-4 animate-spin text-[#b58924]" />
+                  <span>Loading admin profiles...</span>
+                </div>
+              ) : (
+                admins.map((admin) => (
+                    <button
+                      key={admin.id}
+                      type="button"
+                      disabled={sendingOtp}
+                      onClick={() => handleSelectAdmin(admin)}
+                      className="group flex min-h-[66px] w-full items-center justify-between gap-3 rounded-2xl border border-[#eae3d7] bg-[#fcfaf7] px-4 py-3 text-left transition-all hover:border-[#c6972c] hover:bg-[#faf5ea] hover:shadow-sm active:scale-[0.985] cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#faf3e3] border border-[#e8d9b8] text-[#9e7419]">
+                          <User className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-stone-900 truncate">
+                            {admin.name}
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            {admin.configured
+                              ? "Instant OTP · Email & WhatsApp"
+                              : "Configure email / WhatsApp in env"}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#eae3d7] text-stone-400 group-hover:border-[#c6972c]/50 group-hover:text-[#9e7419] transition-colors">
+                        <ChevronRight className="size-4" />
+                      </span>
+                    </button>
+                ))
+              )}
+            </div>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              {sendingOtp ? (
+                <div className="flex items-center justify-center gap-2 rounded-2xl bg-[#faf6ee] border border-[#e8dcc2] py-3.5 text-xs font-medium text-stone-700">
+                  <Loader2 className="size-4 animate-spin text-[#b58924]" />
+                  <span>Sending OTP to Email &amp; WhatsApp...</span>
+                </div>
+              ) : (
+                otpSentInfo && (
+                  <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs font-medium text-emerald-800">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    <span>{otpSentInfo}</span>
+                  </div>
+                )
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="otp-code" className="text-xs font-medium">
+                  6-Digit Verification Code
+                </Label>
+                <Input
+                  id="otp-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  placeholder="• • • • • •"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  className="h-14 text-center font-mono text-2xl font-semibold tracking-[0.45em] rounded-2xl"
+                />
+              </div>
+
+              <Button
+                type="submit"
+                variant="gold"
+                className="h-12 w-full rounded-2xl text-sm font-semibold shadow-sm"
+                disabled={verifying || sendingOtp || otp.length !== 6}
+              >
+                {verifying ? "Verifying..." : "Verify & Sign In"}
+              </Button>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAdmin(null);
+                    setOtp("");
+                    setOtpSentInfo(null);
+                    setError(null);
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer"
+                >
+                  <ArrowLeft className="size-3.5" />
+                  <span>Different admin</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={cooldown > 0 || sendingOtp}
+                  onClick={() =>
+                    selectedAdmin && handleSelectAdmin(selectedAdmin)
+                  }
+                  className="min-h-9 text-xs font-semibold text-[#9e7419] hover:underline disabled:text-stone-400 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {cooldown > 0 ? `Resend OTP (${cooldown}s)` : "Resend OTP"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
+
+      <p className="mt-6 text-center text-[11px] text-stone-400">
+        Contessa Collection LLC · Protected by 6-digit OTP
+      </p>
     </div>
   );
 }

@@ -11,7 +11,7 @@ export const companySettingsSchema = z.object({
   trnNumber: z.string().optional().default(""),
   phone: z.string().optional().default(""),
   email: z.string().email().or(z.literal("")).default(""),
-  address: z.string().optional().default("Dubai, United Arab Emirates"),
+  address: z.string().optional().default("Ajman, United Arab Emirates"),
 });
 
 export const currencySettingsSchema = z.object({

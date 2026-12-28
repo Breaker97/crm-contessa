@@ -66,6 +66,230 @@ export async function sendWhatsAppMessage(params: {
   }
 }
 
+export function isWhatsAppGatewayConfigured(): boolean {
+  const env = getEnv();
+  return Boolean(
+    env.WHATSAPP_GATEWAY_BASE_URL.trim() && env.WHATSAPP_GATEWAY_TOKEN.trim()
+  );
+}
+
+/**
+ * Sends a WhatsApp template message via external WhatsApp Cloud platform
+ * (`POST {{base_url}}/api/send/template`).
+ */
+export async function sendWhatsAppTemplateViaGateway(params: {
+  toPhone: string;
+  templateName: string;
+  languageCode?: string;
+  bodyParams?: string[];
+  headerImageUrl?: string | null;
+  urlButtonParams?: string[];
+}): Promise<WhatsAppSendResult> {
+  const env = getEnv();
+  if (!isWhatsAppGatewayConfigured()) {
+    return {
+      ok: false,
+      error:
+        "WHATSAPP_GATEWAY_BASE_URL / WHATSAPP_GATEWAY_TOKEN not configured.",
+    };
+  }
+
+  const baseUrl = env.WHATSAPP_GATEWAY_BASE_URL.trim().replace(/\/+$/, "");
+  const digits = params.toPhone.replace(/\D/g, "");
+  if (!digits) {
+    return { ok: false, error: "Invalid recipient phone number." };
+  }
+  const phone = `+${digits}`;
+
+  const components: Array<Record<string, unknown>> = [];
+  if (params.headerImageUrl) {
+    components.push({
+      type: "header",
+      parameters: [
+        {
+          type: "image",
+          image: { link: params.headerImageUrl },
+        },
+      ],
+    });
+  }
+  if (params.bodyParams && params.bodyParams.length > 0) {
+    components.push({
+      type: "body",
+      parameters: params.bodyParams.map((text) => ({
+        type: "text",
+        text,
+      })),
+    });
+  }
+  if (params.urlButtonParams && params.urlButtonParams.length > 0) {
+    params.urlButtonParams.forEach((text, index) => {
+      components.push({
+        type: "button",
+        sub_type: "url",
+        index: String(index),
+        parameters: [{ type: "text", text }],
+      });
+    });
+  }
+
+  try {
+    const res = await fetch(`${baseUrl}/api/send/template`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.WHATSAPP_GATEWAY_TOKEN.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        phone,
+        template: {
+          name: params.templateName,
+          language: { code: params.languageCode || "en" },
+          ...(components.length > 0 ? { components } : {}),
+        },
+      }),
+      cache: "no-store",
+    });
+
+    const raw = await res.text();
+    let data: Record<string, unknown> = {};
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+    }
+
+    if (!res.ok) {
+      const msg =
+        (typeof data.message === "string" && data.message) ||
+        (typeof data.error === "string" && data.error) ||
+        `WhatsApp Gateway error (${res.status})`;
+      return { ok: false, error: msg };
+    }
+
+    const nestedData =
+      typeof data.data === "object" && data.data !== null
+        ? (data.data as Record<string, unknown>)
+        : null;
+    if (data.success === false || nestedData?.success === false) {
+      const msg =
+        (typeof data.message === "string" && data.message) ||
+        (typeof nestedData?.message === "string" && nestedData.message) ||
+        "WhatsApp Gateway rejected the template message.";
+      return { ok: false, error: msg };
+    }
+
+    const providerId =
+      typeof data.id === "string"
+        ? data.id
+        : typeof data.messageId === "string"
+          ? data.messageId
+          : undefined;
+    return { ok: true, providerId };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to reach WhatsApp Gateway.",
+    };
+  }
+}
+
+/**
+ * Sends a WhatsApp media message (image, document, video, audio) via external
+ * WhatsApp Cloud platform (`POST {{base_url}}/api/send/media`).
+ */
+export async function sendWhatsAppMediaViaGateway(params: {
+  toPhone: string;
+  mediaType: "image" | "document" | "video" | "audio";
+  mediaUrl: string;
+  caption?: string;
+  fileName?: string;
+}): Promise<WhatsAppSendResult> {
+  const env = getEnv();
+  if (!isWhatsAppGatewayConfigured()) {
+    return {
+      ok: false,
+      error:
+        "WHATSAPP_GATEWAY_BASE_URL / WHATSAPP_GATEWAY_TOKEN not configured.",
+    };
+  }
+
+  const baseUrl = env.WHATSAPP_GATEWAY_BASE_URL.trim().replace(/\/+$/, "");
+  const digits = params.toPhone.replace(/\D/g, "");
+  if (!digits) {
+    return { ok: false, error: "Invalid recipient phone number." };
+  }
+
+  try {
+    const res = await fetch(`${baseUrl}/api/send/media`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.WHATSAPP_GATEWAY_TOKEN.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        phone: `+${digits}`,
+        media_type: params.mediaType,
+        media_url: params.mediaUrl,
+        ...(params.caption ? { caption: params.caption } : {}),
+        ...(params.fileName ? { file_name: params.fileName } : {}),
+      }),
+      cache: "no-store",
+    });
+
+    const raw = await res.text();
+    let data: Record<string, unknown> = {};
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+    }
+
+    if (!res.ok) {
+      const msg =
+        (typeof data.message === "string" && data.message) ||
+        (typeof data.error === "string" && data.error) ||
+        `WhatsApp Gateway media error (${res.status})`;
+      return { ok: false, error: msg };
+    }
+
+    const nestedData =
+      typeof data.data === "object" && data.data !== null
+        ? (data.data as Record<string, unknown>)
+        : null;
+    if (data.success === false || nestedData?.success === false) {
+      const msg =
+        (typeof data.message === "string" && data.message) ||
+        (typeof nestedData?.message === "string" && nestedData.message) ||
+        "WhatsApp Gateway rejected the media message.";
+      return { ok: false, error: msg };
+    }
+
+    const providerId =
+      typeof data.id === "string"
+        ? data.id
+        : typeof data.messageId === "string"
+          ? data.messageId
+          : undefined;
+    return { ok: true, providerId };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Failed to reach WhatsApp Gateway.",
+    };
+  }
+}
+
 export interface MetaTemplateSubmitResult {
   ok: boolean;
   metaTemplateId?: string;

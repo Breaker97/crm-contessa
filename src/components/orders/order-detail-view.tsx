@@ -399,9 +399,9 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
     Math.max(0, Number(draftDiscount || 0))
   );
   const editTaxable = Math.max(0, editSubtotal - editDiscount);
-  const editVat = Number((editTaxable * 0.05).toFixed(2));
+  const editVat = Number(((editTaxable * 5) / 105).toFixed(2));
   const editShipping = Math.max(0, Number(draftShipping || 0));
-  const editTotal = Number((editTaxable + editVat + editShipping).toFixed(2));
+  const editTotal = Number((editTaxable + editShipping).toFixed(2));
   const editPending = Math.max(
     0,
     Number((editTotal - order.paidAmount).toFixed(2))
@@ -876,7 +876,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                       </div>
                     )}
                     <div className="flex justify-between text-muted-foreground">
-                      <span>UAE VAT (5%)</span>
+                      <span>Included UAE VAT (5%)</span>
                       <span className="font-mono">
                         {formatAED(order.vatAmount)}
                       </span>
@@ -1199,7 +1199,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                       </div>
                     )}
                     <div className="flex justify-between text-muted-foreground">
-                      <span>UAE VAT (5%)</span>
+                      <span>Included UAE VAT (5%)</span>
                       <span className="font-mono">{formatAED(editVat)}</span>
                     </div>
                     {editShipping > 0 && (
@@ -1665,7 +1665,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                     CONTESSA COLLECTION LLC
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Dubai, United Arab Emirates
+                    Ajman, United Arab Emirates
                   </p>
                 </div>
                 <div className="text-right text-xs">
@@ -1713,7 +1713,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                   </span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>UAE VAT (5%)</span>
+                  <span>Included UAE VAT (5%)</span>
                   <span className="font-mono">
                     {formatAED(activeInvoice.vatAmount)}
                   </span>

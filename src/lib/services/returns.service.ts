@@ -165,10 +165,12 @@ export async function listReturnsWorkspaceData(search?: string) {
       customerName: e.order.customer.fullName,
       status: e.status,
       reason: e.reason,
+      customPrice: Number(e.customPrice),
+      deliveryCharge: Number(e.deliveryCharge),
       itemsSummary: e.items
         .map(
           (i) =>
-            `${i.orderItem.titleSnapshot} → ${[
+            `${i.orderItem.titleSnapshot}${i.quantity > 1 ? ` ×${i.quantity}` : ""} → ${[
               i.requestedSize,
               i.requestedColor,
             ]
@@ -228,6 +230,8 @@ export async function createExchangeRequest(
       status: "REQUESTED",
       reason: input.reason,
       notes: input.notes || null,
+      customPrice: input.customPrice ?? 0,
+      deliveryCharge: input.deliveryCharge ?? 0,
       items: {
         create: input.items.map((i) => ({
           orderItemId: i.orderItemId,

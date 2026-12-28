@@ -7,7 +7,6 @@ import {
 const PUBLIC_PATHS = [
   "/adminlogin",
   "/links",
-  "/login",
   "/payment/result",
   "/robots.txt",
   "/api/auth/login",
@@ -37,7 +36,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (isPublicPath(pathname)) {
-    if (pathname === "/login" || pathname === "/adminlogin") {
+    if (pathname === "/adminlogin") {
       const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
       if (token) {
         const session = await verifySessionToken(token);

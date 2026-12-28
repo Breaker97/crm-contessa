@@ -68,7 +68,7 @@ export async function getAdminSession(): Promise<AdminSessionPayload | null> {
 export async function requireAdminSession(): Promise<AdminSessionPayload> {
   const session = await getAdminSession();
   if (!session) {
-    redirect("/login");
+    redirect("/");
   }
   return session;
 }

@@ -40,6 +40,8 @@ interface ExchangeRow {
   customerName: string;
   status: string;
   reason: string;
+  customPrice: number;
+  deliveryCharge: number;
   itemsSummary: string;
   requestedAt: string;
 }
@@ -220,6 +222,20 @@ export function ReturnsWorkspace({
         <div className="text-xs">
           <p className="font-medium text-foreground">{e.itemsSummary}</p>
           <p className="text-muted-foreground">{e.reason}</p>
+          {(e.customPrice > 0 || e.deliveryCharge > 0) && (
+            <p className="text-[11px] font-medium text-brand-gold-deep mt-0.5">
+              {[
+                e.customPrice > 0
+                  ? `Custom: ${formatAED(e.customPrice)}`
+                  : null,
+                e.deliveryCharge > 0
+                  ? `Delivery: ${formatAED(e.deliveryCharge)}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
       ),
     },

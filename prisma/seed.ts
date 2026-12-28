@@ -84,7 +84,7 @@ async function main() {
       name: "In Tailoring Update",
       language: "en",
       bodyText:
-        "Hello {{name}}, your Contessa Collection order {{orderNumber}} is now in tailoring at our Dubai atelier.",
+        "Hello {{name}}, your Contessa Collection order {{orderNumber}} is now in tailoring at our Ajman atelier.",
     },
     {
       key: "order_shipped",
