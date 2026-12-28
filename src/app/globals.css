@@ -153,3 +153,19 @@
     animation: none;
   }
 }
+
+/* Mobile touch-friendly defaults */
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+}

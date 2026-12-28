@@ -340,10 +340,21 @@ export async function syncShopifyProducts(
   }
 }
 
+let cachedShopifyCount: { value: number | null; expiresAt: number } | null = null;
+
+async function getCachedShopifyProductsCount(): Promise<number | null> {
+  const now = Date.now();
+  if (cachedShopifyCount && cachedShopifyCount.expiresAt > now) {
+    return cachedShopifyCount.value;
+  }
+  const value = await fetchShopifyProductsCount();
+  cachedShopifyCount = { value, expiresAt: now + 5 * 60 * 1000 };
+  return value;
+}
+
 export async function getProductSyncSummary() {
-  const [latestLog, totalShopifyProducts, recentLogs, liveShopifyCount] =
+  const [totalShopifyProducts, recentLogs, liveShopifyCount] =
     await Promise.all([
-      db.productSyncLog.findFirst({ orderBy: { startedAt: "desc" } }),
       db.product.count({
         where: { sourceType: "SHOPIFY", status: { not: "ARCHIVED" } },
       }),
@@ -351,8 +362,9 @@ export async function getProductSyncSummary() {
         orderBy: { startedAt: "desc" },
         take: 5,
       }),
-      fetchShopifyProductsCount(),
+      getCachedShopifyProductsCount(),
     ]);
+  const latestLog = recentLogs[0] ?? null;
 
   const shopifyStoreTotal =
     liveShopifyCount ?? latestLog?.totalFetched ?? totalShopifyProducts;

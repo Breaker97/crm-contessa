@@ -146,7 +146,12 @@ export function OrdersWorkspace({
     [search, status, source, page]
   );
 
+  const didMountRef = React.useRef(false);
   React.useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchOrders({ q: search, st: status, src: source, p: page });
     }, 250);

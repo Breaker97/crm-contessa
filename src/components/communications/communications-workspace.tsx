@@ -144,7 +144,12 @@ export function CommunicationsWorkspace({
     }
   }, []);
 
+  const didMountRef = React.useRef(false);
   React.useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       refreshData(search);
     }, 250);

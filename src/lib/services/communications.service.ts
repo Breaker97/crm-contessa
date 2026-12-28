@@ -94,20 +94,14 @@ let templatesEnsured = false;
 export async function ensureDefaultTemplates() {
   if (templatesEnsured) return;
   await Promise.all([
-    ...DEFAULT_WHATSAPP_TEMPLATES.map((tpl) =>
-      db.whatsAppTemplate.upsert({
-        where: { key: tpl.key },
-        update: {},
-        create: tpl,
-      })
-    ),
-    ...DEFAULT_EMAIL_TEMPLATES.map((tpl) =>
-      db.emailTemplate.upsert({
-        where: { key: tpl.key },
-        update: {},
-        create: tpl,
-      })
-    ),
+    db.whatsAppTemplate.createMany({
+      data: DEFAULT_WHATSAPP_TEMPLATES,
+      skipDuplicates: true,
+    }),
+    db.emailTemplate.createMany({
+      data: DEFAULT_EMAIL_TEMPLATES,
+      skipDuplicates: true,
+    }),
   ]);
   templatesEnsured = true;
 }
@@ -116,6 +110,236 @@ function renderTemplate(template: string, vars: Record<string, string>) {
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k: string) =>
     vars[k] !== undefined ? vars[k] : `{{${k}}}`
   );
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildOrderConfirmationEmailHtml(params: {
+  appOrigin: string;
+  orderNumber: string;
+  customerName: string;
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  vatAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
+  paymentStatus: string;
+  expectedDeliveryDate: Date | null;
+  shippingAddress: {
+    emirate: string;
+    street: string;
+    area: string | null;
+    building: string | null;
+    country: string;
+  } | null;
+  items: Array<{
+    titleSnapshot: string;
+    sizeSnapshot: string | null;
+    colorSnapshot: string | null;
+    quantity: number;
+    totalPrice: number;
+    imageUrl: string | null;
+  }>;
+}): string {
+  const logoUrl = `${params.appOrigin}/logo/logo.png`;
+  const itemRowsHtml = params.items
+    .map((it) => {
+      const meta = [
+        it.sizeSnapshot ? `Size: ${escapeHtml(it.sizeSnapshot)}` : "",
+        it.colorSnapshot ? `Colour: ${escapeHtml(it.colorSnapshot)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const thumb = it.imageUrl
+        ? `<img src="${escapeHtml(it.imageUrl)}" alt="${escapeHtml(it.titleSnapshot)}" width="54" height="54" style="display:block;width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;" />`
+        : `<div style="width:54px;height:54px;border-radius:8px;border:1px solid #e7e5e4;background:#faf8f5;text-align:center;line-height:54px;color:#a8a29e;font-size:18px;">&#128087;</div>`;
+
+      return `
+        <tr>
+          <td style="padding:12px 0;border-bottom:1px solid #f0ede8;vertical-align:middle;width:68px;">
+            ${thumb}
+          </td>
+          <td style="padding:12px 8px;border-bottom:1px solid #f0ede8;vertical-align:middle;">
+            <div style="font-size:14px;font-weight:600;color:#1c1917;">${escapeHtml(it.titleSnapshot)} &times; ${it.quantity}</div>
+            ${meta ? `<div style="font-size:12px;color:#78716c;margin-top:2px;">${meta}</div>` : ""}
+          </td>
+          <td style="padding:12px 0;border-bottom:1px solid #f0ede8;vertical-align:middle;text-align:right;font-size:14px;font-weight:600;color:#1c1917;white-space:nowrap;">
+            ${escapeHtml(formatAED(it.totalPrice))}
+          </td>
+        </tr>`;
+    })
+    .join("");
+
+  const addrLines = params.shippingAddress
+    ? [
+        escapeHtml(params.customerName),
+        escapeHtml(
+          [
+            params.shippingAddress.building,
+            params.shippingAddress.street,
+            params.shippingAddress.area,
+          ]
+            .filter(Boolean)
+            .join(", ")
+        ),
+        escapeHtml(params.shippingAddress.emirate),
+        escapeHtml(params.shippingAddress.country || "United Arab Emirates"),
+      ]
+        .filter(Boolean)
+        .join("<br/>")
+    : `${escapeHtml(params.customerName)}<br/>United Arab Emirates`;
+
+  const paymentLabel =
+    params.paymentStatus === "PAID"
+      ? "Paid in full"
+      : params.paymentStatus === "PARTIALLY_PAID"
+        ? `Partially paid (${escapeHtml(formatAED(params.paidAmount))})`
+        : "Due on delivery (COD)";
+
+  const deliveryNote = params.expectedDeliveryDate
+    ? `<div style="font-size:12px;color:#78716c;margin-top:4px;">Expected delivery: ${escapeHtml(
+        params.expectedDeliveryDate.toLocaleDateString("en-GB", {
+          timeZone: "Asia/Dubai",
+        })
+      )}</div>`
+    : "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Order ${escapeHtml(params.orderNumber)} · Contessa Collection</title>
+</head>
+<body style="margin:0;padding:0;background-color:#faf8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#faf8f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #ece7df;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 18px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="vertical-align:middle;">
+                    <img src="${escapeHtml(logoUrl)}" alt="Contessa Collection" height="44" style="display:block;height:44px;width:auto;" />
+                  </td>
+                  <td style="vertical-align:middle;text-align:right;font-size:12px;letter-spacing:0.08em;color:#78716c;font-weight:600;">
+                    ORDER ${escapeHtml(params.orderNumber)}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Thank you for your purchase!</h1>
+              <p style="margin:0 0 20px 0;font-size:14px;line-height:1.55;color:#57534e;">
+                We&rsquo;re getting your order ready at our Dubai atelier. We will notify you as soon as it has been dispatched.
+              </p>
+              <a href="https://contessacollection.com" target="_blank" rel="noreferrer" style="display:inline-block;background-color:#c6972c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">
+                Visit our store
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h2 style="margin:0 0 12px 0;font-size:16px;font-weight:600;color:#1c1917;">Order summary</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                ${itemRowsHtml}
+              </table>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;">
+                <tr>
+                  <td width="40%"></td>
+                  <td width="60%">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;color:#57534e;">
+                      <tr>
+                        <td style="padding:4px 0;">Subtotal</td>
+                        <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.subtotal))}</td>
+                      </tr>
+                      ${
+                        params.discountAmount > 0
+                          ? `<tr>
+                        <td style="padding:4px 0;">Discount</td>
+                        <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">-${escapeHtml(formatAED(params.discountAmount))}</td>
+                      </tr>`
+                          : ""
+                      }
+                      <tr>
+                        <td style="padding:4px 0;">Shipping</td>
+                        <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.shippingFee))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;">UAE VAT (5%)</td>
+                        <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.vatAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:10px 0 4px 0;border-top:1px solid #e7e5e4;font-size:15px;font-weight:700;color:#1c1917;">Total</td>
+                        <td style="padding:10px 0 4px 0;border-top:1px solid #e7e5e4;text-align:right;font-size:18px;font-weight:700;color:#1c1917;">${escapeHtml(formatAED(params.totalAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;color:#15803d;font-weight:600;">Total paid today</td>
+                        <td style="padding:4px 0;text-align:right;color:#15803d;font-weight:600;">${escapeHtml(formatAED(params.paidAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;font-weight:600;color:#1c1917;">Total due on receipt</td>
+                        <td style="padding:4px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(params.pendingAmount))}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:8px 32px 28px 32px;border-top:1px solid #f0ede8;">
+              <h2 style="margin:18px 0 14px 0;font-size:16px;font-weight:600;color:#1c1917;">Customer information</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="50%" style="vertical-align:top;padding-right:12px;">
+                    <div style="font-size:13px;font-weight:600;color:#1c1917;margin-bottom:4px;">Shipping address</div>
+                    <div style="font-size:13px;line-height:1.55;color:#57534e;">${addrLines}</div>
+                  </td>
+                  <td width="50%" style="vertical-align:top;padding-left:12px;">
+                    <div style="font-size:13px;font-weight:600;color:#1c1917;margin-bottom:4px;">Billing address</div>
+                    <div style="font-size:13px;line-height:1.55;color:#57534e;">${addrLines}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding-top:18px;">
+                    <div style="font-size:13px;font-weight:600;color:#1c1917;margin-bottom:4px;">Payment</div>
+                    <div style="font-size:13px;color:#57534e;">${paymentLabel}</div>
+                    ${deliveryNote}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:18px 32px;background-color:#faf8f5;border-top:1px solid #ece7df;font-size:12px;line-height:1.5;color:#78716c;">
+              If you have any questions, reply to this email or contact us at
+              <a href="mailto:help@contessacollection.com" style="color:#c6972c;text-decoration:none;font-weight:600;">help@contessacollection.com</a>.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 export async function listCommunicationsData(search?: string) {
@@ -479,7 +703,82 @@ export async function dispatchOrderCreatedNotifications(order: {
   // 2. Email Order Confirmation (Resend)
   if (order.customer.email && emailTpl) {
     const subject = renderTemplate(emailTpl.subject, vars);
-    const html = renderTemplate(emailTpl.bodyHtml, vars);
+    const fullOrder = await db.order.findUnique({
+      where: { id: order.id },
+      include: {
+        shippingAddress: true,
+        payments: { where: { status: "PAID" }, select: { amount: true } },
+        items: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            product: {
+              select: {
+                images: {
+                  orderBy: { position: "asc" },
+                  select: { url: true, altText: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const appOrigin = (env.APP_URL || "https://crm.contessacollection.com").replace(
+      /\/+$/,
+      ""
+    );
+
+    const html = fullOrder
+      ? (() => {
+          const paidAmount = Number(
+            fullOrder.payments
+              .reduce((sum, p) => sum + Number(p.amount), 0)
+              .toFixed(2)
+          );
+          const totalAmountNum = Number(fullOrder.totalAmount);
+          const pendingAmount = Math.max(
+            0,
+            Number((totalAmountNum - paidAmount).toFixed(2))
+          );
+
+          return buildOrderConfirmationEmailHtml({
+            appOrigin,
+            orderNumber: fullOrder.orderNumber,
+            customerName: order.customer.fullName,
+            subtotal: Number(fullOrder.subtotal),
+            discountAmount: Number(fullOrder.discountAmount),
+            shippingFee: Number(fullOrder.shippingFee),
+            vatAmount: Number(fullOrder.vatAmount),
+            totalAmount: totalAmountNum,
+            paidAmount,
+            pendingAmount,
+            paymentStatus: fullOrder.paymentStatus,
+            expectedDeliveryDate: fullOrder.expectedDeliveryDate,
+            shippingAddress: fullOrder.shippingAddress,
+            items: fullOrder.items.map((it) => {
+              const images = it.product?.images ?? [];
+              const colorLower = it.colorSnapshot?.trim().toLowerCase() ?? "";
+              const imageUrl =
+                (colorLower
+                  ? images.find((img) =>
+                      img.altText?.toLowerCase().includes(colorLower)
+                    )?.url
+                  : null) ??
+                images[0]?.url ??
+                null;
+              return {
+                titleSnapshot: it.titleSnapshot,
+                sizeSnapshot: it.sizeSnapshot,
+                colorSnapshot: it.colorSnapshot,
+                quantity: it.quantity,
+                totalPrice: Number(it.totalPrice),
+                imageUrl,
+              };
+            }),
+          });
+        })()
+      : renderTemplate(emailTpl.bodyHtml, vars);
 
     const emailRecord = await db.emailLog.create({
       data: {

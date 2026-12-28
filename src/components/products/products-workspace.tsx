@@ -115,7 +115,12 @@ export function ProductsWorkspace({
     [search, sourceType, status, page]
   );
 
+  const didMountRef = React.useRef(false);
   React.useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchProducts({ q: search, src: sourceType, st: status, p: page });
     }, 250);

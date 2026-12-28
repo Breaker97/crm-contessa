@@ -483,57 +483,58 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   return (
     <div className="space-y-6">
       {/* Luxury Atelier Header Card */}
-      <div className="rounded-2xl border border-border bg-card/90 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5">
-            <Link
-              href="/orders"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>Back to Orders</span>
-            </Link>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-mono text-2xl font-semibold tracking-tight text-foreground">
-                {order.orderNumber}
-              </h1>
-              <StatusBadge status={mapStatus(status)} label={status} />
-              {isUrgent && (
-                <Badge variant="danger" className="gap-1">
-                  <Flame className="size-3" />
-                  <span>URGENT</span>
-                </Badge>
-              )}
-              {customLabel && (
-                <Badge variant="gold" className="gap-1">
-                  <Crown className="size-3" />
-                  <span>{customLabel}</span>
-                </Badge>
-              )}
-              {countdown && (
-                <Badge
-                  variant={countdown.isUrgentSoon ? "warning" : "secondary"}
-                  className="gap-1"
-                >
-                  <Clock className="size-3" />
-                  <span>{countdown.label}</span>
-                </Badge>
-              )}
-              <Badge variant="secondary">{order.source}</Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Ordered {formatDubaiDate(order.orderedAt)} · Currency:{" "}
-              {order.currency}
-            </p>
+      <div className="rounded-2xl border border-border bg-card/95 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2.5">
+          <Link
+            href="/orders"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Back to Orders</span>
+          </Link>
+          <p className="text-[11px] font-medium text-muted-foreground">
+            Ordered {formatDubaiDate(order.orderedAt)} · {order.currency}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h1 className="font-mono text-lg sm:text-xl font-semibold tracking-tight text-foreground mr-1">
+              {order.orderNumber}
+            </h1>
+            <StatusBadge status={mapStatus(status)} label={status} />
+            {isUrgent && (
+              <Badge variant="danger" className="gap-1">
+                <Flame className="size-3" />
+                <span>URGENT</span>
+              </Badge>
+            )}
+            {customLabel && (
+              <Badge variant="gold" className="gap-1">
+                <Crown className="size-3" />
+                <span>{customLabel}</span>
+              </Badge>
+            )}
+            {countdown && (
+              <Badge
+                variant={countdown.isUrgentSoon ? "warning" : "secondary"}
+                className="gap-1"
+              >
+                <Clock className="size-3" />
+                <span>{countdown.label}</span>
+              </Badge>
+            )}
+            <Badge variant="secondary">{order.source}</Badge>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 xl:justify-end">
             <Select
               aria-label="Update order status"
               value={status}
               disabled={updatingStatus}
               onChange={(e) => handleStatusChange(e.target.value)}
-              wrapperClassName="w-40"
+              wrapperClassName="w-32 shrink-0"
+              className="h-8 min-h-8 text-xs py-1 px-2.5"
             >
               <option value="PENDING">PENDING</option>
               <option value="CONFIRMED">CONFIRMED</option>
@@ -550,18 +551,18 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="transition-all active:scale-[0.98]"
+                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
                 onClick={() => setInvoiceOpen(true)}
               >
                 <FileText className="size-3.5" />
-                <span>View Invoice</span>
+                <span>Invoice</span>
               </Button>
             ) : (
               <Button
                 type="button"
                 size="sm"
                 variant="gold"
-                className="transition-all active:scale-[0.98] shadow-xs"
+                className="h-8 min-h-8 px-2.5 text-xs gap-1.5 shadow-xs"
                 disabled={generatingInvoice}
                 onClick={handleGenerateInvoice}
               >
@@ -573,18 +574,18 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               type="button"
               size="sm"
               variant="default"
-              className="transition-all active:scale-[0.98] shadow-xs"
+              className="h-8 min-h-8 px-2.5 text-xs gap-1.5 shadow-xs"
               onClick={() => setPaymentOpen(true)}
             >
               <CreditCard className="size-3.5" />
-              <span>Record Payment</span>
+              <span>Payment</span>
             </Button>
             {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="transition-all active:scale-[0.98]"
+                className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
                 disabled={generatingPaymob}
                 onClick={() => {
                   const maxDue =
@@ -605,18 +606,18 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               type="button"
               size="sm"
               variant="outline"
-              className="border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent transition-all active:scale-[0.98]"
+              className="h-8 min-h-8 px-2.5 text-xs gap-1.5 border-brand-gold-deep/40 bg-accent/50 text-foreground hover:bg-accent"
               onClick={() => setShipOpen(true)}
             >
               <PackageCheck className="size-3.5 text-brand-gold-deep" />
-              <span>Fulfill Order</span>
+              <span>Fulfill</span>
             </Button>
             <Button
               asChild
               type="button"
               size="sm"
               variant="outline"
-              className="transition-all active:scale-[0.98]"
+              className="h-8 min-h-8 px-2.5 text-xs gap-1.5"
             >
               <a
                 href={`https://wa.me/${(

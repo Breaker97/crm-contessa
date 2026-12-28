@@ -10,7 +10,14 @@ export async function GET() {
 
   try {
     const options = await getOrderCreationOptions();
-    return NextResponse.json({ ok: true, ...options });
+    return NextResponse.json(
+      { ok: true, ...options },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=30, stale-while-revalidate=60",
+        },
+      }
+    );
   } catch {
     return NextResponse.json(
       { error: "Unable to load order options." },

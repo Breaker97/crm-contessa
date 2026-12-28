@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   Banknote,
   CalendarClock,
+  Camera,
   CheckCircle2,
   Copy,
   Crown,
@@ -11,6 +12,7 @@ import {
   Flame,
   Gift,
   Link2,
+  Loader2,
   MapPin,
   MessageSquare,
   Plus,
@@ -19,10 +21,18 @@ import {
   Shirt,
   ShoppingBag,
   Sparkles,
+  Store,
   Tag,
   Trash2,
   User,
+  UserX,
 } from "lucide-react";
+
+const ORDER_SOURCE_OPTIONS = [
+  { value: "WHATSAPP", label: "WhatsApp", icon: MessageSquare },
+  { value: "INSTAGRAM", label: "Instagram", icon: Camera },
+  { value: "DIRECT", label: "Other", icon: Store },
+] as const;
 
 const CUSTOM_LABEL_PRESETS = [
   { value: "VIP", label: "VIP", icon: Crown },
@@ -48,6 +58,24 @@ import {
 } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { ErrorMessage } from "@/components/crm/form-field";
+
+const DELIVERY_PRESETS = [
+  { value: "3", label: "3 Days" },
+  { value: "5", label: "5 Days" },
+  { value: "7", label: "7 Days" },
+  { value: "14", label: "14 Days" },
+  { value: "CUSTOM", label: "Custom" },
+] as const;
+
+function computeDubaiDateAfterDays(days: number): string {
+  const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dubai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(target);
+}
 
 interface AddressOption {
   id: string;
@@ -109,6 +137,9 @@ export function CreateOrderSheet({
     null
   );
   const [matchedCode, setMatchedCode] = React.useState<string | null>(null);
+  const [lookupState, setLookupState] = React.useState<
+    "idle" | "searching" | "found" | "not_found"
+  >("idle");
   const [fullName, setFullName] = React.useState("");
   const [secondaryPhone, setSecondaryPhone] = React.useState("");
 
@@ -130,7 +161,23 @@ export function CreateOrderSheet({
   const includeVat = true; // Mandatory 5% UAE VAT
   const [isUrgent, setIsUrgent] = React.useState(false);
   const [expectedDeliveryDate, setExpectedDeliveryDate] = React.useState("");
+  const [deliveryPreset, setDeliveryPreset] = React.useState<
+    "" | "3" | "5" | "7" | "14" | "CUSTOM"
+  >("");
   const [customLabel, setCustomLabel] = React.useState("");
+
+  function selectDeliveryPreset(preset: "3" | "5" | "7" | "14" | "CUSTOM") {
+    if (deliveryPreset === preset) {
+      setDeliveryPreset("");
+      setExpectedDeliveryDate("");
+      return;
+    }
+    setDeliveryPreset(preset);
+    if (preset === "CUSTOM") {
+      return;
+    }
+    setExpectedDeliveryDate(computeDubaiDateAfterDays(Number(preset)));
+  }
   const [tailoringNotes, setTailoringNotes] = React.useState("");
   const [paymentOption, setPaymentOption] = React.useState<
     "COD" | "PAYMENT_LINK"
@@ -186,7 +233,10 @@ export function CreateOrderSheet({
       return;
     }
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      if (cancelled) return;
+      setLookupState("searching");
       try {
         const res = await fetch("/api/customers/lookup", {
           method: "POST",
@@ -197,8 +247,10 @@ export function CreateOrderSheet({
           }),
         });
         const data = await res.json();
+        if (cancelled) return;
         if (data.customer) {
           const c = data.customer;
+          setLookupState("found");
           setMatchedCustomerId(c.id);
           setMatchedCode(c.customerCode ?? null);
           setFullName(c.fullName);
@@ -211,19 +263,26 @@ export function CreateOrderSheet({
             c.addresses?.[0];
           setShippingAddressId(defAddr?.id ?? "");
           setAddingNewAddress((c.addresses ?? []).length === 0);
-        } else if (matchedCustomerId) {
-          // Clear match only if user cleared the lookup
-          setMatchedCustomerId(null);
-          setMatchedCode(null);
-          setSavedAddresses([]);
-          setShippingAddressId("");
+        } else {
+          setLookupState("not_found");
+          if (matchedCustomerId) {
+            setMatchedCustomerId(null);
+            setMatchedCode(null);
+            setSavedAddresses([]);
+            setShippingAddressId("");
+          }
         }
       } catch {
-        // ignore transient lookup errors
+        if (!cancelled) {
+          setLookupState("idle");
+        }
       }
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, lookupPhone, lookupEmail]);
 
@@ -892,20 +951,33 @@ export function CreateOrderSheet({
                     <button
                       type="button"
                       onClick={() => setPaymentOption("COD")}
-                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all active:scale-[0.99] cursor-pointer ${
                         paymentOption === "COD"
-                          ? "border-brand-gold-deep bg-accent/60 ring-1 ring-brand-gold-deep/40"
+                          ? "border-brand-gold-deep bg-accent/60 ring-1 ring-brand-gold-deep/40 shadow-xs"
                           : "border-border bg-card hover:bg-secondary/50"
                       }`}
                     >
                       <span
-                        className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                        className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                           paymentOption === "COD"
-                            ? "bg-primary text-primary-foreground"
+                            ? "bg-primary text-primary-foreground shadow-xs"
                             : "bg-secondary text-muted-foreground"
                         }`}
                       >
-                        <Banknote className="size-4" />
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="size-5"
+                          aria-hidden="true"
+                        >
+                          <rect x="2" y="6" width="20" height="12" rx="2.5" />
+                          <circle cx="12" cy="12" r="2.5" />
+                          <path d="M6 10v4M18 10v4" />
+                        </svg>
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground">
@@ -920,20 +992,34 @@ export function CreateOrderSheet({
                     <button
                       type="button"
                       onClick={() => setPaymentOption("PAYMENT_LINK")}
-                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all active:scale-[0.99] cursor-pointer ${
                         paymentOption === "PAYMENT_LINK"
-                          ? "border-brand-gold-deep bg-accent/60 ring-1 ring-brand-gold-deep/40"
+                          ? "border-brand-gold-deep bg-accent/60 ring-1 ring-brand-gold-deep/40 shadow-xs"
                           : "border-border bg-card hover:bg-secondary/50"
                       }`}
                     >
                       <span
-                        className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                        className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                           paymentOption === "PAYMENT_LINK"
-                            ? "bg-primary text-primary-foreground"
+                            ? "bg-primary text-primary-foreground shadow-xs"
                             : "bg-secondary text-muted-foreground"
                         }`}
                       >
-                        <Link2 className="size-4" />
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="size-5"
+                          aria-hidden="true"
+                        >
+                          <rect x="2" y="5" width="15" height="11" rx="2" />
+                          <path d="M2 9.5h15" />
+                          <path d="M14 18.5h4.5a3.5 3.5 0 0 0 0-7H16" />
+                          <path d="M19 15h-6" />
+                        </svg>
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground">
@@ -1069,10 +1155,20 @@ export function CreateOrderSheet({
                         Customer
                       </Label>
                     </div>
-                    {matchedCustomerId ? (
+                    {lookupState === "searching" ? (
+                      <Badge variant="gold" className="gap-1.5">
+                        <Loader2 className="size-3 animate-spin" />
+                        <span>Searching...</span>
+                      </Badge>
+                    ) : matchedCustomerId ? (
                       <Badge variant="success" className="gap-1">
                         <CheckCircle2 className="size-3" />
                         Existing ({matchedCode ?? "CRM"})
+                      </Badge>
+                    ) : lookupState === "not_found" ? (
+                      <Badge variant="warning" className="gap-1">
+                        <UserX className="size-3" />
+                        <span>User not found in database</span>
                       </Badge>
                     ) : (
                       <Badge variant="secondary">New Customer</Badge>
@@ -1205,30 +1301,68 @@ export function CreateOrderSheet({
                     </Label>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="ord-src">Order Source</Label>
-                      <Select
-                        id="ord-src"
-                        value={source}
-                        onChange={(e) => setSource(e.target.value)}
-                      >
-                        <option value="WHATSAPP">WhatsApp</option>
-                        <option value="INSTAGRAM">Instagram</option>
-                        <option value="DIRECT">Direct / Atelier</option>
-                        <option value="WEBSITE">Website</option>
-                        <option value="POPUP_EVENT">Pop-up Event</option>
-                      </Select>
+                      <Label>Order Source</Label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {ORDER_SOURCE_OPTIONS.map((opt) => {
+                          const Icon = opt.icon;
+                          const active = source === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => setSource(opt.value)}
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? "border-brand-gold-deep bg-accent text-foreground"
+                                  : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+                              }`}
+                            >
+                              <Icon className="size-3.5 text-brand-gold-deep" />
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="ord-deliv-date">
-                        Expected Delivery Date
-                      </Label>
-                      <DateInput
-                        id="ord-deliv-date"
-                        value={expectedDeliveryDate}
-                        onChange={setExpectedDeliveryDate}
-                      />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="ord-deliv-date">
+                          Expected Delivery Date
+                        </Label>
+                        {expectedDeliveryDate && deliveryPreset !== "CUSTOM" && (
+                          <span className="font-mono text-[11px] font-medium text-brand-gold-deep">
+                            {expectedDeliveryDate.split("-").reverse().join("/")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DELIVERY_PRESETS.map((opt) => {
+                          const active = deliveryPreset === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => selectDeliveryPreset(opt.value)}
+                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? "border-brand-gold-deep bg-accent text-foreground"
+                                  : "border-border bg-card text-muted-foreground hover:bg-secondary/70 hover:text-foreground"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {deliveryPreset === "CUSTOM" && (
+                        <DateInput
+                          id="ord-deliv-date"
+                          value={expectedDeliveryDate}
+                          onChange={setExpectedDeliveryDate}
+                        />
+                      )}
                     </div>
                   </div>
                   {expectedDeliveryDate && (

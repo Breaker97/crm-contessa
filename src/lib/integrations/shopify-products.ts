@@ -101,7 +101,7 @@ export async function fetchShopifyProductsCount(): Promise<number | null> {
       await getShopifyAccessToken();
 
     const res = await fetch(
-      `https://${storeDomain}/admin/api/${apiVersion}/products/count.json`,
+      `https://${storeDomain}/admin/api/${apiVersion}/products/count.json?status=active,archived`,
       {
         method: "GET",
         headers: {
@@ -132,7 +132,7 @@ export async function fetchAllShopifyProducts(): Promise<{
     await getShopifyAccessToken();
 
   let nextUrl: string | null =
-    `https://${storeDomain}/admin/api/${apiVersion}/products.json?limit=250`;
+    `https://${storeDomain}/admin/api/${apiVersion}/products.json?limit=250&status=active,archived`;
 
   const collected: NormalizedShopifyProduct[] = [];
 
