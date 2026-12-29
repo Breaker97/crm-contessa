@@ -87,7 +87,6 @@ export async function listEmployees(params: {
         documents: {
           where: {
             isCurrent: true,
-            documentType: { in: ["VISA", "EMIRATES_ID"] },
             expiresAt: { not: null },
           },
           select: {

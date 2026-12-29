@@ -4,6 +4,7 @@ import {
   createOtpChallengeToken,
   getAdminProfiles,
   OTP_COOKIE_NAME,
+  verifyAdminSecurityCode,
   verifyOtpChallengeToken,
 } from "@/lib/auth/admin-directory";
 import { setAdminSessionCookie } from "@/lib/auth/session";
@@ -35,12 +36,19 @@ function pruneOld(timestamps: number[], now: number): number[] {
 }
 
 export async function GET() {
+  const env = getEnv();
   const admins = getAdminProfiles().map((a) => ({
     id: a.id,
     name: a.name,
     configured: Boolean(a.email || a.whatsapp),
+    requiresSecurityCode: Boolean(a.securityCode),
   }));
-  return NextResponse.json({ ok: true, admins });
+  return NextResponse.json({
+    ok: true,
+    admins,
+    securityPrompt:
+      env.ADMIN_SECURITY_PROMPT || "Last 4 digits of your Emirates ID",
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -48,6 +56,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       action?: "send" | "verify";
       adminId?: string;
+      securityCode?: string;
       otp?: string;
     };
 
@@ -71,6 +80,53 @@ export async function POST(request: NextRequest) {
 
       const now = Date.now();
       const clientIp = getClientIp(request);
+
+      if (admin.securityCode) {
+        const failures = pruneOld(
+          verifyFailureHistory.get(clientIp) ?? [],
+          now
+        );
+        if (failures.length >= MAX_VERIFY_FAILURES_PER_WINDOW) {
+          return NextResponse.json(
+            {
+              error:
+                "Too many incorrect security answers. Please wait 15 minutes before trying again.",
+            },
+            { status: 429 }
+          );
+        }
+
+        const submittedCode = body.securityCode?.trim() ?? "";
+        if (!verifyAdminSecurityCode(admin, submittedCode)) {
+          failures.push(now);
+          verifyFailureHistory.set(clientIp, failures);
+          const remaining = MAX_VERIFY_FAILURES_PER_WINDOW - failures.length;
+
+          await recordAuditLog({
+            action: "auth.security_check_failed",
+            entity: "AdminSession",
+            entityId: admin.id,
+            ipAddress: clientIp,
+            metadata: {
+              authorId: admin.id,
+              authorName: admin.name,
+              authorEmail: admin.email,
+              attemptsRemaining: remaining,
+            },
+          });
+
+          return NextResponse.json(
+            {
+              error:
+                remaining > 0
+                  ? `Incorrect verification answer. ${remaining} attempt(s) remaining.`
+                  : "Too many incorrect attempts. Please wait 15 minutes.",
+            },
+            { status: remaining > 0 ? 401 : 429 }
+          );
+        }
+      }
+
       const rateKey = `${admin.id}:${clientIp}`;
       const history = pruneOld(sendHistory.get(rateKey) ?? [], now);
 

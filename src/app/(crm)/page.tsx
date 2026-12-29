@@ -4,7 +4,6 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Flame, LayoutDashboard } from "lucide-react";
 import { getDashboardStats } from "@/lib/services/dashboard.service";
-import { formatDubaiDate } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/crm/status-badge";
 import { KpiGrid } from "@/components/dashboard/kpi-grid";
@@ -20,7 +19,6 @@ async function DashboardContent() {
   const { stats, charts, recentOrders, urgentOrders, dbConnected } =
     await getDashboardStats();
 
-  const todayLabel = formatDubaiDate(new Date());
   const totalRevenueYtd = charts.monthlySales.reduce(
     (sum, p) => sum + p.value,
     0
@@ -39,16 +37,10 @@ async function DashboardContent() {
               <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">
                 Dashboard
               </h1>
-              <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
-                Contessa Collection
-              </span>
               {!dbConnected && (
                 <StatusBadge status="pending" label="Database Offline" />
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {todayLabel} · Asia/Dubai (GST)
-            </p>
           </div>
         </div>
 

@@ -25,6 +25,12 @@ const envSchema = z.object({
   ADMIN_3_NAME: z.string().default("Malik Asad"),
   ADMIN_3_EMAIL: z.string().optional().default(""),
   ADMIN_3_WHATSAPP: z.string().optional().default(""),
+  ADMIN_SECURITY_PROMPT: z
+    .string()
+    .default("Last 4 digits of your Emirates ID"),
+  ADMIN_1_SECURITY_CODE: z.string().optional().default(""),
+  ADMIN_2_SECURITY_CODE: z.string().optional().default(""),
+  ADMIN_3_SECURITY_CODE: z.string().optional().default(""),
   CRON_SECRET: z.string().optional().default(""),
   ALLOW_ENV_ADMIN_FALLBACK: z
     .enum(["true", "false"])

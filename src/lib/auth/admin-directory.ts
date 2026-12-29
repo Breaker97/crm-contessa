@@ -6,6 +6,7 @@ export interface AdminProfile {
   name: string;
   email: string;
   whatsapp: string;
+  securityCode: string;
 }
 
 export const OTP_COOKIE_NAME = "contessa_admin_otp";
@@ -19,20 +20,34 @@ export function getAdminProfiles(): AdminProfile[] {
       name: env.ADMIN_1_NAME || "Faizan",
       email: env.ADMIN_1_EMAIL.trim(),
       whatsapp: env.ADMIN_1_WHATSAPP.trim(),
+      securityCode: env.ADMIN_1_SECURITY_CODE.trim(),
     },
     {
       id: "admin-2",
       name: env.ADMIN_2_NAME || "Shahnaz",
       email: env.ADMIN_2_EMAIL.trim(),
       whatsapp: env.ADMIN_2_WHATSAPP.trim(),
+      securityCode: env.ADMIN_2_SECURITY_CODE.trim(),
     },
     {
       id: "admin-3",
       name: env.ADMIN_3_NAME || "Malik Asad",
       email: env.ADMIN_3_EMAIL.trim(),
       whatsapp: env.ADMIN_3_WHATSAPP.trim(),
+      securityCode: env.ADMIN_3_SECURITY_CODE.trim(),
     },
   ];
+}
+
+export function verifyAdminSecurityCode(
+  admin: AdminProfile,
+  submitted: string
+): boolean {
+  const expected = admin.securityCode.replace(/[\s-]/g, "").toLowerCase();
+  if (!expected) return true;
+  const actual = submitted.replace(/[\s-]/g, "").toLowerCase();
+  if (!actual || actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
 }
 
 function hashOtp(otp: string, secret: string): string {

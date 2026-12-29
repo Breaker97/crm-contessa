@@ -63,6 +63,7 @@ export function isFaizanAdmin(
 ): boolean {
   if (!session) return false;
   return (
+    session.sub === "admin-1" ||
     session.sub === "admin_1" ||
     session.email.toLowerCase() === "faizanansari400@gmail.com" ||
     session.name.toLowerCase().includes("faizan")

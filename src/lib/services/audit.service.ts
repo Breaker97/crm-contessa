@@ -4,7 +4,11 @@ import type { Prisma } from "@prisma/client";
 
 function isSyntheticAdminId(id?: string | null): boolean {
   if (!id) return true;
-  return id === "env-admin" || id.startsWith("admin_");
+  return (
+    id === "env-admin" ||
+    id.startsWith("admin_") ||
+    id.startsWith("admin-")
+  );
 }
 
 export async function recordAuditLog(params: {

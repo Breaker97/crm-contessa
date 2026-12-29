@@ -348,62 +348,141 @@ export function EmployeeDetailView({
               </div>
             </div>
 
-            {/* Authentic Emirates ID Card Preview inside Profile */}
+            {/* Realistic UAE Emirates ID Card Preview */}
             {formattedEmiratesId && (
-              <div className="w-full lg:w-[340px] shrink-0 rounded-xl border border-slate-200/90 bg-gradient-to-br from-slate-50 via-white to-sky-50/80 p-3.5 shadow-xs">
-                <div className="flex items-center justify-between border-b border-slate-200/70 pb-2 mb-2.5">
-                  <div>
-                    <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-600">
-                      United Arab Emirates
-                    </p>
-                    <p className="text-[9px] font-semibold uppercase tracking-wider text-amber-700">
-                      Identity Card
-                    </p>
-                  </div>
-                  {/* Metallic Gold EMV Chip */}
-                  <div className="h-5 w-7 rounded-[4px] border border-amber-500/60 bg-gradient-to-br from-amber-200 via-amber-300 to-amber-400 p-0.5">
-                    <div className="h-full w-full rounded-[2px] border border-amber-600/30" />
-                  </div>
+              <div className="relative w-full lg:w-[370px] shrink-0 overflow-hidden rounded-2xl border border-[#c8d4d8] bg-gradient-to-br from-[#eef6f8] via-[#fcfaf7] to-[#f4efe4] p-4 shadow-sm">
+                {/* UAE Flag Color Accent Stripe */}
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex w-1.5 flex-col">
+                  <span className="h-1/4 bg-[#FF0000]" />
+                  <span className="h-1/4 bg-[#00732F]" />
+                  <span className="h-1/4 bg-white" />
+                  <span className="h-1/4 bg-[#111111]" />
                 </div>
 
-                <div className="flex items-center gap-3">
-                  {employee.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={employee.photoUrl}
-                      alt={employee.fullName}
-                      className="h-16 w-13 rounded-lg object-cover border border-slate-200 shrink-0"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-13 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500 border border-slate-200 shrink-0">
-                      {employee.fullName.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
+                {/* Subtle Guilloche Security Pattern */}
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-[0.06]"
+                  style={{
+                    backgroundImage:
+                      "repeating-linear-gradient(135deg, #264349 0px, #264349 1px, transparent 1px, transparent 8px)",
+                  }}
+                />
 
-                  <div className="min-w-0 flex-1 space-y-1">
+                <div className="relative pl-2 space-y-2.5">
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-2 border-b border-[#264349]/15 pb-2">
                     <div>
-                      <p className="text-[9px] uppercase tracking-wider text-slate-400">
-                        ID Number
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#18343B]">
+                        United Arab Emirates
                       </p>
-                      <p className="font-mono text-xs font-bold tracking-wider text-slate-900">
-                        {formattedEmiratesId}
+                      <p className="text-[8px] font-medium uppercase tracking-wider text-slate-500">
+                        Federal Authority for Identity &amp; Citizenship
+                      </p>
+                      <p className="text-[9px] font-semibold uppercase tracking-wider text-[#9e7419] mt-0.5">
+                        Resident Identity Card
                       </p>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                      <div className="truncate">
-                        <span className="text-slate-400">Nat: </span>
-                        <span className="font-medium text-slate-700">
-                          {employee.nationality}
-                        </span>
+                    {/* Metallic Gold EMV Chip */}
+                    <div className="h-6 w-8 rounded-[5px] border border-amber-600/50 bg-gradient-to-br from-amber-100 via-amber-300 to-amber-500 p-0.5 shadow-2xs shrink-0">
+                      <div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[1px]">
+                        <span className="rounded-[1px] border border-amber-700/35" />
+                        <span className="rounded-[1px] border border-amber-700/35" />
+                        <span className="rounded-[1px] border border-amber-700/35" />
+                        <span className="rounded-[1px] border border-amber-700/35" />
                       </div>
-                      {currentEmiratesId?.expiresAt && (
-                        <div className="shrink-0">
-                          <span className="text-slate-400">Exp: </span>
-                          <span className="font-mono font-medium text-slate-700">
-                            {formatDubaiDate(currentEmiratesId.expiresAt)}
+                    </div>
+                  </div>
+
+                  {/* Card Body */}
+                  <div className="flex items-center gap-3">
+                    {employee.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={employee.photoUrl}
+                        alt={employee.fullName}
+                        className="h-[76px] w-[62px] rounded-lg object-cover border border-[#264349]/20 bg-white shadow-2xs shrink-0"
+                      />
+                    ) : (
+                      <div className="flex h-[76px] w-[62px] items-center justify-center rounded-lg bg-white/90 text-sm font-semibold text-[#53443A] border border-[#264349]/20 shrink-0">
+                        {employee.fullName
+                          .trim()
+                          .split(/\s+/)
+                          .map((w) => w[0] ?? "")
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div>
+                        <p className="text-[8px] font-semibold uppercase tracking-wider text-slate-500">
+                          ID Number
+                        </p>
+                        <p className="font-mono text-[13px] font-bold tracking-wider text-[#111827] tabular-nums">
+                          {formattedEmiratesId}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
+                        <div className="col-span-2 truncate">
+                          <span className="text-[8px] uppercase tracking-wider text-slate-500 block">
+                            Name
+                          </span>
+                          <span className="font-semibold text-[#1E1B19]">
+                            {employee.fullName}
                           </span>
                         </div>
-                      )}
+                        <div>
+                          <span className="text-[8px] uppercase tracking-wider text-slate-500 block">
+                            Nationality
+                          </span>
+                          <span className="font-medium text-slate-800">
+                            {employee.nationality}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[8px] uppercase tracking-wider text-slate-500 block">
+                            DOB
+                          </span>
+                          <span className="font-mono font-medium text-slate-800 tabular-nums">
+                            {employee.dateOfBirth
+                              ? formatDubaiDate(employee.dateOfBirth)
+                              : "—"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Footer: Issuing Date & Expiry Date */}
+                  <div className="flex items-center justify-between gap-2 border-t border-[#264349]/15 pt-2 text-[10px]">
+                    <div>
+                      <span className="text-[8px] font-semibold uppercase tracking-wider text-slate-500 block">
+                        Issuing Date
+                      </span>
+                      <span className="font-mono font-semibold text-[#18343B] tabular-nums">
+                        {currentEmiratesId?.issuedAt
+                          ? formatDubaiDate(currentEmiratesId.issuedAt)
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[8px] font-semibold uppercase tracking-wider text-slate-500 block">
+                        Expiry Date
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                          currentEmiratesId?.expiryStatus === "expired"
+                            ? "bg-[#FEF2F2] text-[#991B1B]"
+                            : currentEmiratesId?.expiryStatus === "expiring"
+                              ? "bg-[#FEF3C7] text-[#78350F]"
+                              : "bg-[#DCFCE7] text-[#166534]"
+                        }`}
+                      >
+                        {currentEmiratesId?.expiresAt
+                          ? formatDubaiDate(currentEmiratesId.expiresAt)
+                          : "—"}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -415,87 +494,118 @@ export function EmployeeDetailView({
 
       {/* Profile & Salary Cards */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
+        <Card className="border-[#D4C3BB]">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="text-base">Personal &amp; Contact</CardTitle>
+            <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
+              Verified
+            </span>
           </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between">
+          <CardContent className="divide-y divide-border text-sm">
+            <div className="flex justify-between py-2 first:pt-0">
               <span className="text-muted-foreground">Passport #</span>
               <span className="font-mono font-medium">
                 {employee.passportNumber}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Emirates ID</span>
-              <span className="font-mono font-medium">
+              <span className="font-mono font-medium tabular-nums">
                 {formattedEmiratesId ?? "—"}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-2">
+              <span className="text-muted-foreground">EID Issue / Expiry</span>
+              <span className="font-mono text-xs font-medium tabular-nums">
+                {currentEmiratesId?.issuedAt
+                  ? formatDubaiDate(currentEmiratesId.issuedAt)
+                  : "—"}{" "}
+                →{" "}
+                {currentEmiratesId?.expiresAt
+                  ? formatDubaiDate(currentEmiratesId.expiresAt)
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Nationality</span>
               <span className="font-medium">{employee.nationality}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Date of Birth</span>
-              <span>
+              <span className="font-mono tabular-nums">
                 {employee.dateOfBirth
                   ? formatDubaiDate(employee.dateOfBirth)
                   : "—"}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Mobile</span>
-              <span className="font-mono">{employee.mobileNumber}</span>
+              <span className="font-mono tabular-nums">
+                {employee.mobileNumber}
+              </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between py-2 last:pb-0">
               <span className="text-muted-foreground">Emergency Contact</span>
-              <span>{employee.emergencyContact ?? "—"}</span>
+              <span>{employee.emergencyContact ?? "Not provided"}</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
+        <Card className="border-[#D4C3BB]">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Wallet className="size-4 text-brand-gold-deep" />
+              <Wallet className="size-4 text-[#543825]" />
               Monthly Salary
             </CardTitle>
+            <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
+              Monthly Cycle
+            </span>
           </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Basic Salary</span>
-              <span className="font-mono">
-                {formatAED(employee.basicSalary)}
-              </span>
+          <CardContent className="space-y-4 text-sm">
+            <div className="divide-y divide-border">
+              <div className="flex justify-between py-2 first:pt-0">
+                <span className="text-muted-foreground">Basic Salary</span>
+                <span className="font-mono tabular-nums">
+                  {formatAED(employee.basicSalary)}
+                </span>
+              </div>
+              <div className="flex justify-between py-2">
+                <span className="text-muted-foreground">Allowances</span>
+                <span className="font-mono tabular-nums">
+                  {formatAED(employee.allowances)}
+                </span>
+              </div>
+              <div className="flex justify-between py-2 font-semibold">
+                <span>Total Monthly Salary</span>
+                <span className="font-mono text-base tabular-nums">
+                  {employee.employmentStatus === "RESIGNED" ||
+                  employee.employmentStatus === "TERMINATED"
+                    ? "AED 0.00 (Not counted)"
+                    : formatAED(employee.totalMonthlySalary)}
+                </span>
+              </div>
+              <div className="flex justify-between py-2 last:pb-0">
+                <span className="text-muted-foreground">
+                  Previous Salary Balance Fund
+                </span>
+                <span
+                  className={
+                    employee.previousSalaryBalance > 0
+                      ? "font-mono font-semibold text-[#B45309] tabular-nums"
+                      : "font-mono text-muted-foreground tabular-nums"
+                  }
+                >
+                  {formatAED(employee.previousSalaryBalance)}
+                </span>
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Allowances</span>
-              <span className="font-mono">
-                {formatAED(employee.allowances)}
+
+            <div className="flex items-center justify-between rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-4 py-3">
+              <span className="text-xs font-semibold text-foreground">
+                Total Net Payable ({formatDubaiMonthYear()})
               </span>
-            </div>
-            <div className="flex justify-between border-t border-border pt-2 font-semibold">
-              <span>Total Monthly Salary</span>
-              <span className="font-mono text-base">
-                {employee.employmentStatus === "RESIGNED" ||
-                employee.employmentStatus === "TERMINATED"
-                  ? "AED 0.00 (Not counted)"
-                  : formatAED(employee.totalMonthlySalary)}
-              </span>
-            </div>
-            <div className="flex justify-between border-t border-border pt-2">
-              <span className="text-muted-foreground">
-                Previous Salary Balance Fund
-              </span>
-              <span
-                className={
-                  employee.previousSalaryBalance > 0
-                    ? "font-mono font-semibold text-amber-800"
-                    : "font-mono text-muted-foreground"
-                }
-              >
-                {formatAED(employee.previousSalaryBalance)}
+              <span className="font-mono text-base font-semibold text-[#543825] tabular-nums">
+                {formatAED(employee.balanceSummary.netBalance)}
               </span>
             </div>
           </CardContent>

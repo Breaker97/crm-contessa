@@ -5,21 +5,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  CheckCircle2,
+  Cloud,
+  Edit3,
+  Package,
   Plus,
   RefreshCw,
   Search,
   Shirt,
   Store,
+  Tag,
 } from "lucide-react";
-import { formatAED, formatDubaiDate } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { cn, formatAED, formatDubaiDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import { PageHeader } from "@/components/crm/page-header";
 import { EmptyState } from "@/components/crm/empty-state";
 import { FilterSheet } from "@/components/crm/filter-sheet";
 import { Pagination } from "@/components/crm/pagination";
@@ -84,6 +87,7 @@ export function ProductsWorkspace({
   const [search, setSearch] = React.useState("");
   const [sourceType, setSourceType] = React.useState("all");
   const [status, setStatus] = React.useState("all");
+  const [saleOnly, setSaleOnly] = React.useState(false);
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(
     Math.max(1, Math.ceil(initialTotal / 24))
@@ -168,7 +172,8 @@ export function ProductsWorkspace({
             tone: "error",
             title: "Shopify Sync Failed",
             description:
-              data.error ?? `Sync stopped (HTTP ${res.status}). Check details below.`,
+              data.error ??
+              `Sync stopped (HTTP ${res.status}). Check details below.`,
           });
           setShowErrors(true);
           break;
@@ -229,6 +234,25 @@ export function ProductsWorkspace({
     }
   }
 
+  const displayedItems = React.useMemo(() => {
+    if (!saleOnly) return items;
+    return items.filter(
+      (p) => p.compareAtPrice !== null && p.compareAtPrice > p.basePrice
+    );
+  }, [items, saleOnly]);
+
+  const stats = React.useMemo(() => {
+    const activeCount = items.filter((p) => p.status === "ACTIVE").length;
+    const onSaleCount = items.filter(
+      (p) => p.compareAtPrice !== null && p.compareAtPrice > p.basePrice
+    ).length;
+    const customTotal = Math.max(0, total - syncSummary.totalShopifyProducts);
+    const activePct =
+      items.length > 0 ? Math.round((activeCount / items.length) * 100) : 0;
+
+    return { activeCount, activePct, onSaleCount, customTotal };
+  }, [items, total, syncSummary.totalShopifyProducts]);
+
   const latest = syncSummary.latestLog;
   const syncErrors = Array.isArray(latest?.errors)
     ? (latest.errors as { shopifyProductId?: string; message: string }[])
@@ -236,43 +260,63 @@ export function ProductsWorkspace({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Products"
-        description={`${total} product${total === 1 ? "" : "s"} · Contessa Collection catalogue.`}
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleManualSync}
-              disabled={syncing}
-            >
-              <RefreshCw
-                className={`size-4 ${syncing ? "animate-spin" : ""}`}
-              />
-              <span>
-                {syncing
-                  ? syncProgressText
-                    ? `Syncing ${syncProgressText}...`
-                    : "Syncing..."
-                  : "Sync Catalogue"}
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#F3DBCE] text-[#53443A]">
+            <Shirt className="size-5" />
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-foreground">
+                Products
+              </h1>
+              <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
+                Shopify Catalogue
               </span>
-            </Button>
-            <Button type="button" onClick={() => setAddOpen(true)}>
-              <Plus className="size-4" />
-              <span>Add Custom Product</span>
-            </Button>
-          </>
-        }
-      />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {total} product{total === 1 ? "" : "s"} · Contessa Collection
+              catalogue.
+            </p>
+          </div>
+        </div>
 
-      {/* Catalogue Sync Status Strip */}
-      <Card className="border-brand-gold/30 bg-accent/35">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleManualSync}
+            disabled={syncing}
+            className="border-[#D4C3BB] hover:bg-[#FAF2EE]"
+          >
+            <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
+            <span>
+              {syncing
+                ? syncProgressText
+                  ? `Syncing ${syncProgressText}...`
+                  : "Syncing..."
+                : "Sync Catalogue"}
+            </span>
+          </Button>
+          <Button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+          >
+            <Plus className="size-4" />
+            <span>Add Custom Product</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Catalogue Sync Status Bar */}
+      <Card className="border-[#D4C3BB] bg-card">
         <CardContent className="p-4 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Store className="size-4 text-brand-gold-deep" />
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <Store className="size-4 text-[#543825]" />
                 Catalogue Sync
               </span>
               <StatusBadge
@@ -307,7 +351,7 @@ export function ProductsWorkspace({
                 <button
                   type="button"
                   onClick={() => setShowErrors((v) => !v)}
-                  className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 font-medium text-[#B91C1C] hover:underline cursor-pointer"
                 >
                   <AlertCircle className="size-3.5" />
                   <span>{latest.failedCount} Failed (Details)</span>
@@ -316,40 +360,39 @@ export function ProductsWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs">
-              <span>
+              <span className="text-muted-foreground">
                 Store Total:{" "}
-                <strong className="font-mono text-foreground">
+                <strong className="font-mono text-foreground tabular-nums">
                   {syncSummary.shopifyStoreTotal}
                 </strong>
               </span>
-              <span>
+              <span className="text-muted-foreground">
                 Synced:{" "}
-                <strong className="font-mono text-emerald-700">
+                <strong className="font-mono text-[#15803D] tabular-nums">
                   {syncSummary.totalShopifyProducts}
                 </strong>
               </span>
-              <span>
+              <span className="text-muted-foreground">
                 Balance:{" "}
-                <strong className="font-mono text-amber-700">
+                <strong className="font-mono text-[#B45309] tabular-nums">
                   {syncSummary.balanceToSync}
                 </strong>
               </span>
-              <span className="font-mono font-semibold text-foreground">
+              <span className="font-mono text-sm font-semibold text-[#543825] tabular-nums">
                 {syncSummary.syncPercent}%
               </span>
             </div>
           </div>
 
-          {/* Progress Bar */}
-          <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F5ECE9]">
             <div
-              className="h-full rounded-full bg-brand-gold transition-all duration-300"
+              className="h-full rounded-full bg-[#543825] transition-all duration-300"
               style={{ width: `${syncSummary.syncPercent}%` }}
             />
           </div>
         </CardContent>
         {showErrors && syncErrors.length > 0 && (
-          <div className="border-t border-border bg-rose-50/80 px-4 py-3 text-xs text-rose-900 space-y-1">
+          <div className="border-t border-border bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B] space-y-1">
             {syncErrors.map((err, idx) => (
               <p key={idx}>
                 {err.shopifyProductId ? `[${err.shopifyProductId}] ` : ""}
@@ -360,56 +403,158 @@ export function ProductsWorkspace({
         )}
       </Card>
 
-      {/* Search & Filters */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search by title, SKU, or category..."
-            className="pl-9"
-          />
-        </div>
+      {/* 4 KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Total Products</span>
+              <Package className="size-4 text-[#543825]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {total}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {syncSummary.totalShopifyProducts} Shopify · {stats.customTotal}{" "}
+              Custom
+            </p>
+          </CardContent>
+        </Card>
 
-        <FilterSheet
-          title="Filter Products"
-          activeCount={
-            (sourceType !== "all" ? 1 : 0) + (status !== "all" ? 1 : 0)
-          }
-          onReset={() => {
-            setSourceType("all");
-            setStatus("all");
-            setPage(1);
-          }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="m-src">Source</Label>
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Active Listings</span>
+              <CheckCircle2 className="size-4 text-[#15803D]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {stats.activeCount}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {stats.activePct}% active on page
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Synced from Shopify</span>
+              <Cloud className="size-4 text-[#264349]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {syncSummary.totalShopifyProducts}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {syncSummary.balanceToSync} remaining in queue
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-[#D4C3BB] bg-card">
+          <CardContent className="p-4 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>On Sale / Markdown</span>
+              <Tag className="size-4 text-[#B45309]" />
+            </div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {stats.onSaleCount}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Compare-at pricing active
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <Card className="border-[#D4C3BB] bg-card">
+        <CardContent className="p-3.5 flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+              }}
+              placeholder="Search by title, SKU, or category..."
+              className="pl-9 rounded-lg h-10"
+            />
+          </div>
+
+          <FilterSheet
+            title="Filter Products"
+            activeCount={
+              (sourceType !== "all" ? 1 : 0) +
+              (status !== "all" ? 1 : 0) +
+              (saleOnly ? 1 : 0)
+            }
+            onReset={() => {
+              setSourceType("all");
+              setStatus("all");
+              setSaleOnly(false);
+              setPage(1);
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="m-src">Source</Label>
+              <Select
+                id="m-src"
+                value={sourceType}
+                onChange={(e) => {
+                  setPage(1);
+                  setSourceType(e.target.value);
+                }}
+              >
+                <option value="all">All Sources</option>
+                <option value="SHOPIFY">Shopify (Read-Only)</option>
+                <option value="CUSTOM">Custom CRM</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="m-st">Status</Label>
+              <Select
+                id="m-st"
+                value={status}
+                onChange={(e) => {
+                  setPage(1);
+                  setStatus(e.target.value);
+                }}
+              >
+                <option value="all">All Statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
+                <option value="ARCHIVED">Archived</option>
+              </Select>
+            </div>
+          </FilterSheet>
+
+          <div className="hidden md:flex items-center gap-2.5">
             <Select
-              id="m-src"
+              aria-label="Filter by source"
               value={sourceType}
               onChange={(e) => {
                 setPage(1);
                 setSourceType(e.target.value);
               }}
+              wrapperClassName="w-44"
+              className="rounded-lg h-10"
             >
               <option value="all">All Sources</option>
-              <option value="SHOPIFY">Shopify (Read-Only)</option>
+              <option value="SHOPIFY">Shopify</option>
               <option value="CUSTOM">Custom CRM</option>
             </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="m-st">Status</Label>
+
             <Select
-              id="m-st"
+              aria-label="Filter by status"
               value={status}
               onChange={(e) => {
                 setPage(1);
                 setStatus(e.target.value);
               }}
+              wrapperClassName="w-36"
+              className="rounded-lg h-10"
             >
               <option value="all">All Statuses</option>
               <option value="ACTIVE">Active</option>
@@ -417,46 +562,39 @@ export function ProductsWorkspace({
               <option value="ARCHIVED">Archived</option>
             </Select>
           </div>
-        </FilterSheet>
 
-        <div className="hidden md:flex items-center gap-2">
-          <Select
-            aria-label="Filter by source"
-            value={sourceType}
-            onChange={(e) => {
-              setPage(1);
-              setSourceType(e.target.value);
-            }}
-            wrapperClassName="w-44"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSaleOnly((v) => !v)}
+            className={cn(
+              "h-10 rounded-lg px-3 text-xs gap-1.5 ml-auto",
+              saleOnly
+                ? "border-[#B45309] bg-[#FEF3C7] text-[#78350F] hover:bg-[#fde68a]"
+                : "border-[#D4C3BB]"
+            )}
           >
-            <option value="all">All Sources</option>
-            <option value="SHOPIFY">Shopify (Read-Only)</option>
-            <option value="CUSTOM">Custom CRM</option>
-          </Select>
-
-          <Select
-            aria-label="Filter by status"
-            value={status}
-            onChange={(e) => {
-              setPage(1);
-              setStatus(e.target.value);
-            }}
-            wrapperClassName="w-36"
-          >
-            <option value="all">All Statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="DRAFT">Draft</option>
-            <option value="ARCHIVED">Archived</option>
-          </Select>
-        </div>
-      </div>
+            <Tag className="size-3.5" />
+            <span>On Sale Only</span>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Product Gallery Grid */}
-      {items.length === 0 ? (
+      {displayedItems.length === 0 ? (
         <EmptyState
           icon={Shirt}
-          title="No Products in Catalogue"
-          description="Click 'Sync Shopify' to import your read-only Shopify abayas and dresses, or click 'Add Custom Product' to create an independent CRM piece."
+          title={
+            search || sourceType !== "all" || status !== "all" || saleOnly
+              ? "No products match these filters"
+              : "No Products in Catalogue"
+          }
+          description={
+            search || sourceType !== "all" || status !== "all" || saleOnly
+              ? "Try clearing your search or filters."
+              : "Click 'Sync Catalogue' to import your read-only Shopify abayas and dresses, or add a custom piece."
+          }
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button
@@ -466,9 +604,13 @@ export function ProductsWorkspace({
                 disabled={syncing}
               >
                 <RefreshCw className="size-4" />
-                <span>Sync Shopify</span>
+                <span>Sync Catalogue</span>
               </Button>
-              <Button type="button" onClick={() => setAddOpen(true)}>
+              <Button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+              >
                 <Plus className="size-4" />
                 <span>Add Custom Product</span>
               </Button>
@@ -477,10 +619,13 @@ export function ProductsWorkspace({
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {items.map((product) => (
-            <Link key={product.id} href={`/products/${product.id}`}>
-              <Card className="group h-full overflow-hidden transition-all hover:border-brand-gold/60 hover:shadow-sm">
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-secondary">
+          {displayedItems.map((product) => (
+            <Card
+              key={product.id}
+              className="group flex h-full flex-col justify-between overflow-hidden border-[#D4C3BB] transition-all hover:border-[#543825] hover:shadow-sm"
+            >
+              <Link href={`/products/${product.id}`} className="flex flex-col">
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F5ECE9]">
                   {product.primaryImageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -493,62 +638,82 @@ export function ProductsWorkspace({
                       <Shirt className="size-10 opacity-40" />
                     </div>
                   )}
-                  <div className="absolute left-2.5 top-2.5 flex gap-1.5">
-                    <Badge
-                      variant={
-                        product.sourceType === "SHOPIFY" ? "gold" : "default"
-                      }
-                    >
-                      {product.sourceType === "SHOPIFY"
-                        ? "Shopify"
-                        : "Custom CRM"}
-                    </Badge>
+                  <div className="absolute left-3 top-3">
+                    <span className="inline-flex items-center rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#1E1B19] shadow-xs">
+                      {product.sourceType === "SHOPIFY" ? "Shopify" : "Custom"}
+                    </span>
                   </div>
-                  <div className="absolute right-2.5 top-2.5">
-                    <StatusBadge
-                      status={
+                  <div className="absolute right-3 top-3">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-xs",
                         product.status === "ACTIVE"
-                          ? "active"
+                          ? "bg-[#DCFCE7] text-[#166534]"
                           : product.status === "ARCHIVED"
-                            ? "cancelled"
-                            : "draft"
-                      }
-                      label={product.status}
-                    />
+                            ? "bg-[#FEF2F2] text-[#991B1B]"
+                            : "bg-[#FEF3C7] text-[#78350F]"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          product.status === "ACTIVE"
+                            ? "bg-[#15803D]"
+                            : product.status === "ARCHIVED"
+                              ? "bg-[#B91C1C]"
+                              : "bg-[#B45309]"
+                        )}
+                      />
+                      {product.status}
+                    </span>
                   </div>
                 </div>
 
-                <CardContent className="p-4 space-y-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground line-clamp-1">
-                      {product.title}
-                    </h3>
-                    <p className="text-xs text-muted-foreground">
-                      {product.category ?? "Uncategorized"}
-                      {product.sku ? ` · ${product.sku}` : ""}
+                <div className="p-4 space-y-1">
+                  {(product.sku || product.category) && (
+                    <p className="font-mono text-[11px] text-muted-foreground truncate tabular-nums">
+                      {[product.sku, product.category]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
-                  </div>
+                  )}
+                  <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-snug">
+                    {product.title}
+                  </h3>
+                </div>
+              </Link>
 
-                  <div className="flex items-baseline justify-between pt-1">
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-sm font-semibold text-foreground">
-                        {formatAED(product.basePrice)}
-                      </span>
-                      {product.compareAtPrice &&
-                        product.compareAtPrice > product.basePrice && (
-                          <span className="font-mono text-xs text-muted-foreground line-through">
-                            {formatAED(product.compareAtPrice)}
-                          </span>
-                        )}
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between gap-2 border-t border-[#D4C3BB]/60 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                    {formatAED(product.basePrice)}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    {product.compareAtPrice &&
+                      product.compareAtPrice > product.basePrice && (
+                        <span className="font-mono line-through tabular-nums">
+                          {formatAED(product.compareAtPrice)}
+                        </span>
+                      )}
+                    <span>
                       {product.variantsCount} variant
                       {product.variantsCount === 1 ? "" : "s"}
                     </span>
                   </div>
-                </CardContent>
-              </Card>
-            </Link>
+                </div>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-lg px-2.5 text-xs shrink-0 border-[#D4C3BB] hover:bg-[#FAF2EE]"
+                >
+                  <Link href={`/products/${product.id}`}>
+                    <Edit3 className="size-3.5 text-[#543825]" />
+                    <span>Manage</span>
+                  </Link>
+                </Button>
+              </div>
+            </Card>
           ))}
         </div>
       )}

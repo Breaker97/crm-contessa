@@ -79,7 +79,7 @@ const LINKS = [
   },
   {
     title: "WhatsApp Support",
-    subtitle: "Chat with our Ajman Atelier · +971 56 728 7218",
+    subtitle: "Chat with Support · +971 56 728 7218",
     href: "https://wa.me/971567287218",
     badge: "WhatsApp",
     highlight: true,
