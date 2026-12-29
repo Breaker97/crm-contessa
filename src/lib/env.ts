@@ -56,6 +56,15 @@ const envSchema = z.object({
   WHATSAPP_GATEWAY_TOKEN: z.string().optional().default(""),
   WHATSAPP_OTP_TEMPLATE_NAME: z.string().default("admin_otp"),
   WHATSAPP_ORDER_CREATED_TEMPLATE_NAME: z.string().default("order_created"),
+  WHATSAPP_ORDER_FULFILLED_TEMPLATE_NAME: z
+    .string()
+    .default("order_fulfilled"),
+  WHATSAPP_ORDER_CANCELLED_TEMPLATE_NAME: z
+    .string()
+    .default("order_cancelled"),
+  WHATSAPP_ORDER_DELIVERED_TEMPLATE_NAME: z
+    .string()
+    .default("order_delivered"),
   PAYMENT_GATEWAY_NAME: z.string().optional().default("Paymob UAE"),
   PAYMENT_SECRET_KEY: z.string().optional().default(""),
   PAYMOB_BASE_URL: z.string().default("https://uae.paymob.com"),

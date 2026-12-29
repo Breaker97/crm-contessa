@@ -146,7 +146,7 @@ export async function getOrderById(id: string) {
     db.auditLog.findMany({
       where: { entity: "Order", entityId: id },
       orderBy: { createdAt: "desc" },
-      take: 30,
+      take: 100,
     }),
   ]);
 
@@ -284,6 +284,17 @@ export async function getOrderById(id: string) {
           tone: "gold",
           at: (d.dispatchedAt ?? d.createdAt).toISOString(),
         });
+        if (d.deliveredAt) {
+          events.push({
+            id: `del-delivered-${d.id}`,
+            title: `Delivered via ${d.courierName}`,
+            detail: d.trackingNumber
+              ? `Tracking: ${d.trackingNumber}`
+              : undefined,
+            tone: "success",
+            at: d.deliveredAt.toISOString(),
+          });
+        }
       }
 
       for (const inv of order.invoices) {
@@ -351,10 +362,26 @@ export async function getOrderById(id: string) {
             at: log.createdAt.toISOString(),
           });
         } else if (log.action === "order.status_updated") {
+          const statusLabel = String(meta.status ?? "").replace(/_/g, " ");
           events.push({
             id: `aud-${log.id}`,
-            title: `Order status changed to ${String(meta.status ?? "")}${byUser}`,
-            tone: "default",
+            title: `Order status changed to ${statusLabel || "Updated"}${byUser}`,
+            tone: meta.status === "DELIVERED" ? "success" : "default",
+            at: log.createdAt.toISOString(),
+          });
+        } else if (log.action === "order.delivery_updated") {
+          const statusLabel = String(meta.status ?? "").replace(/_/g, " ");
+          const courier =
+            typeof meta.courierName === "string" ? meta.courierName : "";
+          const tracking =
+            typeof meta.trackingNumber === "string" && meta.trackingNumber
+              ? `Tracking: ${meta.trackingNumber}`
+              : undefined;
+          events.push({
+            id: `aud-${log.id}`,
+            title: `Shipment updated to ${statusLabel || "Updated"}${courier ? ` (${courier})` : ""}${byUser}`,
+            detail: tracking,
+            tone: meta.status === "DELIVERED" ? "success" : "gold",
             at: log.createdAt.toISOString(),
           });
         } else if (log.action === "order.timeline_note") {
@@ -392,6 +419,29 @@ export async function getOrderById(id: string) {
             attachmentUrl,
             attachmentName: fileName,
             attachmentMime: mimeType,
+            tone: "default",
+            at: log.createdAt.toISOString(),
+          });
+        } else {
+          // Catch-all so every order audit log appears in the timeline even after fulfillment
+          const cleanAction = log.action
+            .replace(/^order\./, "")
+            .replace(/[._]/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+          const detailParts: string[] = [];
+          if (typeof meta.status === "string" && meta.status) {
+            detailParts.push(`Status: ${meta.status.replace(/_/g, " ")}`);
+          }
+          if (typeof meta.reason === "string" && meta.reason) {
+            detailParts.push(meta.reason);
+          }
+          if (typeof meta.totalAmount === "number") {
+            detailParts.push(`Total: AED ${meta.totalAmount.toFixed(2)}`);
+          }
+          events.push({
+            id: `aud-${log.id}`,
+            title: `${cleanAction}${byUser}`,
+            detail: detailParts.length > 0 ? detailParts.join(" · ") : undefined,
             tone: "default",
             at: log.createdAt.toISOString(),
           });

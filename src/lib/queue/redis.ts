@@ -16,12 +16,21 @@ export function getRedisConnection(): Redis {
   }
 
   const env = getEnv();
+  const isLocalDefault =
+    env.REDIS_URL === "redis://localhost:6379" ||
+    env.REDIS_URL === "redis://127.0.0.1:6379";
+
   const client = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: null,
     lazyConnect: true,
     enableReadyCheck: false,
-    connectTimeout: 1500,
-    retryStrategy: (times) => Math.min(times * 3000, 30000),
+    enableOfflineQueue: false,
+    connectTimeout: 1000,
+    retryStrategy: (times) => {
+      if (isLocalDefault && times >= 1) return null;
+      if (times > 3) return null;
+      return Math.min(times * 3000, 10000);
+    },
   });
 
   client.on("error", (err) => {

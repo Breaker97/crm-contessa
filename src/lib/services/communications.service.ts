@@ -21,7 +21,7 @@ const DEFAULT_WHATSAPP_TEMPLATES = [
     name: "Order Confirmation",
     language: "en",
     bodyText:
-      "Hello {{name}},\n\nYour order has been successfully placed.\n\nOrder ID: {{orderNumber}}\nItem: {{itemsSummary}}\nOrder Amount: {{total}}\n\nThe order is currently being processed and will be delivered within 5–21 business days.\n\nFor any queries, please contact Contessa Collection support.",
+      "Hello {{name}},\n\nYour order has been successfully placed.\n\nOrder ID: {{orderNumber}}\nItem: {{itemsSummary}}\nOrder Amount: {{total}} AED\n\nThe order is currently being processed and will be delivered within 5–21 business days.\n\nFor any queries, please contact Contessa Collection support.",
   },
   {
     key: "order_tailoring",
@@ -721,12 +721,18 @@ export async function dispatchOrderCreatedNotifications(order: {
   const toPhone = order.customer.whatsapp || order.customer.phone;
 
   // 1. WhatsApp Order Confirmation
-  if (toPhone && waTpl) {
-    const bodyText = renderTemplate(waTpl.bodyText, vars);
+  if (toPhone && (waTpl || isWhatsAppGatewayConfigured())) {
+    const waTotalPlain = Number(order.totalAmount).toFixed(2);
+    const bodyText = waTpl
+      ? renderTemplate(waTpl.bodyText, { ...vars, total: waTotalPlain }).replace(
+          /AED\s+AED/gi,
+          "AED"
+        )
+      : `Hello ${vars.name},\n\nYour order has been successfully placed.\n\nOrder ID: ${vars.orderNumber}\nItem: ${vars.itemsSummary}\nOrder Amount: ${waTotalPlain} AED\n\nThe order is currently being processed and will be delivered within 5–21 business days.\n\nFor any queries, please contact Contessa Collection support.`;
     const waRecord = await db.whatsAppMessage.create({
       data: {
         customerId: order.customer.id,
-        templateId: waTpl.id,
+        templateId: waTpl?.id ?? null,
         toPhone,
         bodyText,
         status: "QUEUED",
@@ -734,11 +740,10 @@ export async function dispatchOrderCreatedNotifications(order: {
     });
 
     if (isWhatsAppGatewayConfigured()) {
-      const waTotalPlain = Number(order.totalAmount).toFixed(2);
       const waRes = await sendWhatsAppTemplateViaGateway({
         toPhone,
-        templateName: env.WHATSAPP_ORDER_CREATED_TEMPLATE_NAME || waTpl.key,
-        languageCode: waTpl.language || "en",
+        templateName: env.WHATSAPP_ORDER_CREATED_TEMPLATE_NAME || waTpl?.key || "order_created",
+        languageCode: waTpl?.language || "en",
         bodyParams: [
           vars.name,
           vars.orderNumber,
@@ -927,9 +932,16 @@ export async function dispatchOrderFulfilledNotifications(params: {
   const firstName =
     order.customer.fullName.trim().split(/\s+/)[0] || order.customer.fullName;
   const tracking = params.trackingNumber?.trim() || "Assigned by courier";
+  const itemsSummary =
+    order.items
+      .map((it) =>
+        it.quantity > 1 ? `${it.titleSnapshot} x${it.quantity}` : it.titleSnapshot
+      )
+      .join(", ") || "Order items";
   const vars: Record<string, string> = {
     name: firstName,
     orderNumber: order.orderNumber,
+    items: itemsSummary,
     courier: params.courierName,
     tracking,
   };
@@ -954,12 +966,12 @@ export async function dispatchOrderFulfilledNotifications(params: {
   const toPhone = order.customer.whatsapp || order.customer.phone;
 
   // 1. WhatsApp "Order on the way" notification via Meta Cloud API or External Gateway
-  if (toPhone && waTpl) {
-    const bodyText = renderTemplate(waTpl.bodyText, vars);
+  if (toPhone && (waTpl || isWhatsAppGatewayConfigured())) {
+    const bodyText = `Hello ${vars.name}! 🌟\n\nGood news! Your order from Contessa Collection has been shipped! 🚚✨\n\n🛍️ Order Details:\nOrder ID: ${vars.orderNumber}\nItem(s): ${vars.items}\nTracking Number: ${vars.tracking}\n\nYour package is now on its way and will arrive within 2–4 business days. 📦\n\nWe’re excited for you to receive your order! 💖\nThank you for shopping with Contessa Collection — we truly appreciate you!`;
     const waRecord = await db.whatsAppMessage.create({
       data: {
         customerId: order.customer.id,
-        templateId: waTpl.id,
+        templateId: waTpl?.id ?? null,
         toPhone,
         bodyText,
         status: "QUEUED",
@@ -967,11 +979,15 @@ export async function dispatchOrderFulfilledNotifications(params: {
     });
 
     if (isWhatsAppGatewayConfigured()) {
+      const templateName =
+        env.WHATSAPP_ORDER_FULFILLED_TEMPLATE_NAME?.trim() ||
+        waTpl?.key ||
+        "order_fulfilled";
       const waRes = await sendWhatsAppTemplateViaGateway({
         toPhone,
-        templateName: waTpl.key,
-        languageCode: waTpl.language || "en",
-        bodyParams: [vars.name, vars.orderNumber, vars.courier, vars.tracking],
+        templateName,
+        languageCode: waTpl?.language || "en",
+        bodyParams: [vars.name, vars.orderNumber, vars.items, vars.tracking],
       });
       await db.whatsAppMessage.update({
         where: { id: waRecord.id },
@@ -1140,6 +1156,487 @@ export async function dispatchOrderFulfilledNotifications(params: {
       data: {
         customerId: order.customer.id,
         templateId: emailTpl.id,
+        toEmail: order.customer.email,
+        subject,
+        status: "QUEUED",
+      },
+    });
+
+    if (env.EMAIL_API_KEY && env.EMAIL_FROM_ADDRESS) {
+      const emailRes = await sendEmailViaResend({
+        to: order.customer.email,
+        subject,
+        html,
+      });
+      await db.emailLog.update({
+        where: { id: emailRecord.id },
+        data: emailRes.ok
+          ? {
+              status: "SENT",
+              providerId: emailRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: emailRes.error ?? "Resend delivery failed",
+            },
+      });
+    }
+  }
+}
+
+export async function dispatchOrderCancelledNotifications(params: {
+  orderId: string;
+  reason?: string | null;
+}) {
+  await ensureDefaultTemplates();
+
+  const order = await db.order.findUnique({
+    where: { id: params.orderId },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          whatsapp: true,
+          email: true,
+        },
+      },
+      items: {
+        orderBy: { createdAt: "asc" },
+        select: { titleSnapshot: true, quantity: true, totalPrice: true },
+      },
+    },
+  });
+
+  if (!order) return;
+
+  const firstName =
+    order.customer.fullName.trim().split(/\s+/)[0] || order.customer.fullName;
+  const reasonText =
+    params.reason?.trim() || "Cancelled per request or admin update";
+  const itemsSummary =
+    order.items
+      .map((it) =>
+        it.quantity > 1 ? `${it.titleSnapshot} x${it.quantity}` : it.titleSnapshot
+      )
+      .join(", ") || "Order items";
+  const totalAmountNum = Number(order.totalAmount);
+  const amountFormatted = Number.isInteger(totalAmountNum)
+    ? String(totalAmountNum)
+    : totalAmountNum.toFixed(2);
+
+  const env = getEnv();
+  const toPhone = order.customer.whatsapp || order.customer.phone;
+  const waTpl = await db.whatsAppTemplate.findUnique({
+    where: { key: "order_cancelled" },
+  });
+
+  // 1. WhatsApp "Order Cancelled" notification
+  if (toPhone && (waTpl || isWhatsAppGatewayConfigured())) {
+    const bodyText = `🌟 Dear ${firstName}, 🌟\n\nWe regret to inform you that your order with Contessa Collection has been canceled. 😞\n\n🛍️ Order Details:\n\nOrder ID: ${order.orderNumber}\n\nItem Name: ${itemsSummary}\n\nOrder Amount: ${amountFormatted} AED\n\nIf you have any questions or require further assistance, please do not hesitate to contact our customer support team.\n\nWe appreciate your understanding and hope to have the opportunity to serve you in the future.\n\nThank you for choosing Contessa Collection.`;
+    const waRecord = await db.whatsAppMessage.create({
+      data: {
+        customerId: order.customer.id,
+        templateId: waTpl?.id ?? null,
+        toPhone,
+        bodyText,
+        status: "QUEUED",
+      },
+    });
+
+    if (isWhatsAppGatewayConfigured()) {
+      const templateName =
+        env.WHATSAPP_ORDER_CANCELLED_TEMPLATE_NAME?.trim() ||
+        waTpl?.key ||
+        "order_cancelled";
+      const waRes = await sendWhatsAppTemplateViaGateway({
+        toPhone,
+        templateName,
+        languageCode: waTpl?.language || "en",
+        bodyParams: [
+          firstName,
+          order.orderNumber,
+          itemsSummary,
+          amountFormatted,
+        ],
+      });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    } else if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+      const waRes = await sendWhatsAppMessage({ toPhone, bodyText });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    }
+  }
+
+  // 2. Email "Order Cancelled" notification (only if customer has email)
+  if (order.customer.email) {
+    const appOrigin = (
+      env.APP_URL && !env.APP_URL.includes("localhost")
+        ? env.APP_URL
+        : "https://crm.contessacollection.com"
+    ).replace(/\/+$/, "");
+    const logoUrl = `${appOrigin}/logo/logo.png`;
+    const subject = `Order ${order.orderNumber} Cancelled — Contessa Collection`;
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#faf8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#faf8f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #ece7df;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 18px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td><img src="${escapeHtml(logoUrl)}" alt="Contessa Collection" height="44" style="display:block;height:44px;width:auto;" /></td>
+                  <td style="text-align:right;font-size:12px;letter-spacing:0.08em;color:#78716c;font-weight:600;">ORDER ${escapeHtml(order.orderNumber)}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#991b1b;">Your order has been cancelled</h1>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.55;color:#57534e;">
+                Hello ${escapeHtml(firstName)}, your Contessa Collection order <strong>${escapeHtml(order.orderNumber)}</strong> has been cancelled.
+              </p>
+              <div style="background-color:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:14px 16px;font-size:13px;color:#1c1917;margin-bottom:20px;">
+                <div><strong>Order ID:</strong> ${escapeHtml(order.orderNumber)}</div>
+                <div style="margin-top:4px;"><strong>Items:</strong> ${escapeHtml(itemsSummary)}</div>
+                <div style="margin-top:4px;"><strong>Reason:</strong> ${escapeHtml(reasonText)}</div>
+              </div>
+              <p style="margin:0;font-size:13px;line-height:1.55;color:#57534e;">
+                If you have already paid for this order, our support team will assist you with your refund or store credit.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#faf8f5;border-top:1px solid #ece7df;font-size:12px;color:#78716c;">
+              If you have any questions, reply to this email or contact us at
+              <a href="mailto:help@contessacollection.com" style="color:#c6972c;text-decoration:none;font-weight:600;">help@contessacollection.com</a>.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const emailRecord = await db.emailLog.create({
+      data: {
+        customerId: order.customer.id,
+        toEmail: order.customer.email,
+        subject,
+        status: "QUEUED",
+      },
+    });
+
+    if (env.EMAIL_API_KEY && env.EMAIL_FROM_ADDRESS) {
+      const emailRes = await sendEmailViaResend({
+        to: order.customer.email,
+        subject,
+        html,
+      });
+      await db.emailLog.update({
+        where: { id: emailRecord.id },
+        data: emailRes.ok
+          ? {
+              status: "SENT",
+              providerId: emailRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: emailRes.error ?? "Resend delivery failed",
+            },
+      });
+    }
+  }
+}
+
+export async function dispatchOrderDeliveredNotifications(params: {
+  orderId: string;
+  courierName?: string | null;
+  trackingNumber?: string | null;
+}) {
+  await ensureDefaultTemplates();
+
+  const order = await db.order.findUnique({
+    where: { id: params.orderId },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          whatsapp: true,
+          email: true,
+        },
+      },
+      payments: { where: { status: "PAID" }, select: { amount: true } },
+      items: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          product: {
+            select: {
+              images: {
+                orderBy: { position: "asc" },
+                select: { url: true, altText: true },
+              },
+            },
+          },
+        },
+      },
+      deliveries: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { courierName: true, trackingNumber: true },
+      },
+    },
+  });
+
+  if (!order) return;
+
+  const firstName =
+    order.customer.fullName.trim().split(/\s+/)[0] || order.customer.fullName;
+  const itemsSummary =
+    order.items
+      .map((it) =>
+        it.quantity > 1 ? `${it.titleSnapshot} x${it.quantity}` : it.titleSnapshot
+      )
+      .join(", ") || "Order items";
+  const latestDelivery = order.deliveries[0];
+  const tracking =
+    params.trackingNumber?.trim() ||
+    latestDelivery?.trackingNumber?.trim() ||
+    "N/A";
+  const courier =
+    params.courierName?.trim() ||
+    latestDelivery?.courierName?.trim() ||
+    "Courier";
+
+  const env = getEnv();
+  const toPhone = order.customer.whatsapp || order.customer.phone;
+  const waTpl = await db.whatsAppTemplate.findUnique({
+    where: { key: "order_delivered" },
+  });
+
+  // 1. WhatsApp "Order Delivered" notification
+  if (toPhone && (waTpl || isWhatsAppGatewayConfigured())) {
+    const bodyText = `Hello ${firstName}, 🥳\n\nYour order has been delivered successfully! 📦\n\n🧾 Item: ${itemsSummary}\n🚚 Tracking Number: ${tracking}\n📦 Courier: ${courier}\n\nWe hope you love it! Thank you for shopping with Contessa Collection.`;
+    const waRecord = await db.whatsAppMessage.create({
+      data: {
+        customerId: order.customer.id,
+        templateId: waTpl?.id ?? null,
+        toPhone,
+        bodyText,
+        status: "QUEUED",
+      },
+    });
+
+    if (isWhatsAppGatewayConfigured()) {
+      const templateName =
+        env.WHATSAPP_ORDER_DELIVERED_TEMPLATE_NAME?.trim() ||
+        waTpl?.key ||
+        "order_delivered";
+      const waRes = await sendWhatsAppTemplateViaGateway({
+        toPhone,
+        templateName,
+        languageCode: waTpl?.language || "en",
+        bodyParams: [firstName, itemsSummary, tracking, courier],
+      });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    } else if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+      const waRes = await sendWhatsAppMessage({ toPhone, bodyText });
+      await db.whatsAppMessage.update({
+        where: { id: waRecord.id },
+        data: waRes.ok
+          ? {
+              status: "SENT",
+              providerId: waRes.providerId ?? null,
+              sentAt: new Date(),
+            }
+          : {
+              status: "FAILED",
+              error: waRes.error ?? "WhatsApp delivery failed",
+            },
+      });
+    }
+  }
+
+  // 2. Email "Order Delivered" notification (only if customer has email)
+  if (order.customer.email) {
+    const appOrigin = (
+      env.APP_URL && !env.APP_URL.includes("localhost")
+        ? env.APP_URL
+        : "https://crm.contessacollection.com"
+    ).replace(/\/+$/, "");
+    const logoUrl = `${appOrigin}/logo/logo.png`;
+    const subject = `Order Delivered: ${order.orderNumber} · Contessa Collection`;
+    const paidAmount = Number(
+      order.payments.reduce((sum, p) => sum + Number(p.amount), 0).toFixed(2)
+    );
+    const totalAmountNum = Number(order.totalAmount);
+    const pendingAmount = Math.max(
+      0,
+      Number((totalAmountNum - paidAmount).toFixed(2))
+    );
+    const paymentLabel =
+      order.paymentStatus === "PAID"
+        ? "Paid in full"
+        : order.paymentStatus === "PARTIALLY_PAID"
+          ? `Partially paid (${escapeHtml(formatAED(paidAmount))})`
+          : "Cash on delivery (COD)";
+
+    const itemsHtml = order.items
+      .map((it) => {
+        const images = it.product?.images ?? [];
+        const colorLower = it.colorSnapshot?.trim().toLowerCase() ?? "";
+        const rawUrl =
+          (colorLower
+            ? images.find((img) =>
+                img.altText?.toLowerCase().includes(colorLower)
+              )?.url
+            : null) ??
+          images[0]?.url ??
+          null;
+        const imageUrl =
+          rawUrl && rawUrl.startsWith("/") ? `${appOrigin}${rawUrl}` : rawUrl;
+        const thumb = imageUrl
+          ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(it.titleSnapshot)}" width="48" height="48" style="display:block;width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #e7e5e4;" />`
+          : `<div style="width:48px;height:48px;border-radius:8px;border:1px solid #e7e5e4;background:#faf8f5;text-align:center;line-height:48px;color:#a8a29e;">&#128087;</div>`;
+        return `
+          <tr>
+            <td style="padding:10px 0;border-bottom:1px solid #f0ede8;width:60px;">${thumb}</td>
+            <td style="padding:10px 8px;border-bottom:1px solid #f0ede8;font-size:14px;color:#1c1917;">
+              <strong>${escapeHtml(it.titleSnapshot)}</strong> &times; ${it.quantity}
+            </td>
+            <td style="padding:10px 0;border-bottom:1px solid #f0ede8;text-align:right;font-size:14px;font-weight:600;color:#1c1917;white-space:nowrap;">
+              ${escapeHtml(formatAED(Number(it.totalPrice)))}
+            </td>
+          </tr>`;
+      })
+      .join("");
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background-color:#faf8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1c1917;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#faf8f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #ece7df;border-radius:14px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 18px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td><img src="${escapeHtml(logoUrl)}" alt="Contessa Collection" height="44" style="display:block;height:44px;width:auto;" /></td>
+                  <td style="text-align:right;font-size:12px;letter-spacing:0.08em;color:#78716c;font-weight:600;">ORDER ${escapeHtml(order.orderNumber)}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h1 style="margin:0 0 8px 0;font-size:22px;font-weight:600;color:#1c1917;">Your order has been delivered!</h1>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.55;color:#57534e;">
+                Dear ${escapeHtml(firstName)}, your Contessa Collection order has been delivered successfully. We hope you love your purchase!
+              </p>
+              <div style="background-color:#faf8f5;border:1px solid #ece7df;border-radius:10px;padding:14px 16px;font-size:13px;color:#1c1917;margin-bottom:20px;">
+                <div><strong>Courier:</strong> ${escapeHtml(courier)}</div>
+                <div style="margin-top:4px;"><strong>Tracking Number:</strong> ${escapeHtml(tracking)}</div>
+              </div>
+              <a href="https://contessacollection.com" target="_blank" rel="noreferrer" style="display:inline-block;background-color:#c6972c;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 24px;border-radius:8px;">
+                Visit our store
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 24px 32px;">
+              <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:600;color:#1c1917;">Items &amp; Payment Summary</h2>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">${itemsHtml}</table>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;">
+                <tr>
+                  <td width="45%"></td>
+                  <td width="55%">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;color:#57534e;">
+                      <tr>
+                        <td style="padding:3px 0;">Order Total</td>
+                        <td style="padding:3px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(totalAmountNum))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:3px 0;color:#15803d;font-weight:600;">Total Paid</td>
+                        <td style="padding:3px 0;text-align:right;color:#15803d;font-weight:600;">${escapeHtml(formatAED(paidAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:3px 0;font-weight:600;color:#1c1917;">Balance Due</td>
+                        <td style="padding:3px 0;text-align:right;font-weight:600;color:#1c1917;">${escapeHtml(formatAED(pendingAmount))}</td>
+                      </tr>
+                      <tr>
+                        <td colspan="2" style="padding-top:6px;font-size:12px;color:#78716c;">Payment: ${paymentLabel}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#faf8f5;border-top:1px solid #ece7df;font-size:12px;color:#78716c;">
+              If you have any questions or need an exchange, reply to this email or contact us at
+              <a href="mailto:help@contessacollection.com" style="color:#c6972c;text-decoration:none;font-weight:600;">help@contessacollection.com</a>.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const emailRecord = await db.emailLog.create({
+      data: {
+        customerId: order.customer.id,
         toEmail: order.customer.email,
         subject,
         status: "QUEUED",

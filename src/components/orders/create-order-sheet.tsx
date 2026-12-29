@@ -1215,7 +1215,7 @@ export function CreateOrderSheet({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="co-email">Email ID</Label>
+                      <Label htmlFor="co-email">Email ID (Optional)</Label>
                       <Input
                         id="co-email"
                         type="email"

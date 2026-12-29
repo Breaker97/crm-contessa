@@ -127,6 +127,46 @@ export function EmployeesWorkspace({
     Math.max(1, Math.ceil(initialTotal / 20))
   );
   const [addOpen, setAddOpen] = React.useState(false);
+  const [hoveredPhoto, setHoveredPhoto] = React.useState<{
+    src: string;
+    name: string;
+    code: string | null;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (!hoveredPhoto) return;
+    const clear = () => setHoveredPhoto(null);
+    window.addEventListener("scroll", clear, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", clear, true);
+  }, [hoveredPhoto]);
+
+  const showPhotoPreview = React.useCallback(
+    (e: EmployeeListItem, el: HTMLElement) => {
+      if (!e.photoUrl) return;
+      const rect = el.getBoundingClientRect();
+      const previewW = 192;
+      const previewH = 268;
+      const spaceRight = window.innerWidth - rect.right;
+      const x =
+        spaceRight > previewW + 24
+          ? rect.right + 12
+          : Math.max(12, rect.left - previewW - 12);
+      const y = Math.min(
+        Math.max(12, rect.top - 40),
+        Math.max(12, window.innerHeight - previewH - 12)
+      );
+      setHoveredPhoto({
+        src: e.photoUrl,
+        name: e.fullName,
+        code: e.employeeCode,
+        x,
+        y,
+      });
+    },
+    []
+  );
 
   const fetchEmployees = React.useCallback(
     async (opts?: { q?: string; st?: string; p?: number }) => {
@@ -194,10 +234,12 @@ export function EmployeesWorkspace({
             <img
               src={e.photoUrl}
               alt={e.fullName}
-              className="size-9 rounded-full object-cover border border-[#D4C3BB] shrink-0"
+              onMouseEnter={(ev) => showPhotoPreview(e, ev.currentTarget)}
+              onMouseLeave={() => setHoveredPhoto(null)}
+              className="h-12 w-10 cursor-zoom-in rounded-lg object-cover object-top border border-[#D4C3BB] shrink-0 transition-transform duration-200 hover:scale-105"
             />
           ) : (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
+            <span className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
               {getInitials(e.fullName) || "EM"}
             </span>
           )}
@@ -562,10 +604,10 @@ export function EmployeesWorkspace({
                       <img
                         src={e.photoUrl}
                         alt={e.fullName}
-                        className="size-10 rounded-full object-cover border border-[#D4C3BB] shrink-0"
+                        className="h-12 w-10 rounded-lg object-cover object-top border border-[#D4C3BB] shrink-0"
                       />
                     ) : (
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
+                      <span className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
                         {getInitials(e.fullName) || "EM"}
                       </span>
                     )}
@@ -650,6 +692,30 @@ export function EmployeesWorkspace({
           router.refresh();
         }}
       />
+
+      {hoveredPhoto && (
+        <div
+          style={{ left: hoveredPhoto.x, top: hoveredPhoto.y }}
+          className="pointer-events-none fixed z-50 w-48 rounded-xl border border-[#D4C3BB] bg-white p-2 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-150"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={hoveredPhoto.src}
+            alt={hoveredPhoto.name}
+            className="h-56 w-full rounded-lg bg-[#F5ECE9] object-cover object-top"
+          />
+          <div className="mt-2 px-1">
+            <p className="truncate text-xs font-semibold text-[#1E1B19]">
+              {hoveredPhoto.name}
+            </p>
+            {hoveredPhoto.code && (
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {hoveredPhoto.code}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

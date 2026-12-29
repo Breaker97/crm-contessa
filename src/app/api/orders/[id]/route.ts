@@ -1,8 +1,13 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { orderStatusUpdateSchema } from "@/lib/validation/order";
 import { getOrderById, updateOrderStatus } from "@/lib/services/order.service";
+import {
+  dispatchOrderCancelledNotifications,
+  dispatchOrderDeliveredNotifications,
+} from "@/lib/services/communications.service";
 import { recordAuditLog } from "@/lib/services/audit.service";
+import { db } from "@/lib/db";
 
 export async function GET(
   _request: Request,
@@ -43,6 +48,14 @@ export async function PATCH(
       );
     }
 
+    const existingOrder =
+      parsed.data.status === "CANCELLED" || parsed.data.status === "DELIVERED"
+        ? await db.order.findUnique({
+            where: { id },
+            select: { status: true },
+          })
+        : null;
+
     const updated = await updateOrderStatus({
       id,
       status: parsed.data.status,
@@ -56,6 +69,37 @@ export async function PATCH(
       shippingFee: parsed.data.shippingFee,
       items: parsed.data.items,
     });
+
+    if (
+      parsed.data.status === "CANCELLED" &&
+      existingOrder &&
+      existingOrder.status !== "CANCELLED"
+    ) {
+      after(async () => {
+        try {
+          await dispatchOrderCancelledNotifications({
+            orderId: updated.id,
+            reason: parsed.data.cancellationReason,
+          });
+        } catch (notifyErr) {
+          console.error("Order cancelled notification error:", notifyErr);
+        }
+      });
+    } else if (
+      parsed.data.status === "DELIVERED" &&
+      existingOrder &&
+      existingOrder.status !== "DELIVERED"
+    ) {
+      after(async () => {
+        try {
+          await dispatchOrderDeliveredNotifications({
+            orderId: updated.id,
+          });
+        } catch (notifyErr) {
+          console.error("Order delivered notification error:", notifyErr);
+        }
+      });
+    }
 
     const action = parsed.data.items
       ? "order.items_updated"

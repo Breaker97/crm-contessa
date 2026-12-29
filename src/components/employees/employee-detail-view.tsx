@@ -6,17 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarCheck,
   Download,
   Edit3,
   ExternalLink,
   Eye,
   FileText,
   FileSpreadsheet,
-  History,
-  MinusCircle,
   Plus,
-  PlusCircle,
   Printer,
   RefreshCw,
   Shield,
@@ -133,6 +129,7 @@ export function EmployeeDetailView({
   const [deleteTarget, setDeleteTarget] =
     React.useState<EmployeeDocItem | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [balanceSheetOpen, setBalanceSheetOpen] = React.useState(false);
   const [salarySheetOpen, setSalarySheetOpen] = React.useState(false);
   const [editTxTarget, setEditTxTarget] =
     React.useState<EmployeeSalaryTxItem | null>(null);
@@ -157,6 +154,92 @@ export function EmployeeDetailView({
       (d.expiryStatus === "expiring" || d.expiryStatus === "expired") &&
       d.expiresAt
   );
+
+  const statementRows = React.useMemo(() => {
+    type StatementRow = {
+      id: string;
+      dateLabel: string;
+      title: string;
+      subtext: string;
+      badge?: { label: string; tone: "neutral" | "gold" | "success" | "danger" | "warning" };
+      rollbackLabel?: string;
+      canModify?: boolean;
+      debit: number;
+      credit: number;
+      balance: number;
+      tx?: EmployeeSalaryTxItem;
+    };
+
+    const rows: StatementRow[] = [];
+    let running = 0;
+
+    if (employee.balanceSummary.previousBalance > 0) {
+      running += employee.balanceSummary.previousBalance;
+      rows.push({
+        id: "opening-prev-bal",
+        dateLabel: "Opening",
+        title: "Previous Salary Balance Fund",
+        subtext: "Unpaid balance carried forward",
+        badge: { label: "Brought Forward", tone: "warning" },
+        debit: 0,
+        credit: employee.balanceSummary.previousBalance,
+        balance: running,
+      });
+    }
+
+    running += employee.balanceSummary.baseSalary;
+    rows.push({
+      id: "opening-base-salary",
+      dateLabel: formatDubaiMonthYear(),
+      title: `${formatDubaiMonthYear()} Monthly Salary`,
+      subtext:
+        employee.employmentStatus === "RESIGNED" ||
+        employee.employmentStatus === "TERMINATED"
+          ? `Excluded (${employee.employmentStatus})`
+          : `Basic ${formatAED(employee.basicSalary)} + Allowances ${formatAED(employee.allowances)}`,
+      badge: { label: "Salary", tone: "gold" },
+      debit: 0,
+      credit: employee.balanceSummary.baseSalary,
+      balance: running,
+    });
+
+    const chronological = [...employee.salaryTransactions].sort(
+      (a, b) =>
+        new Date(a.transactionDate).getTime() -
+          new Date(b.transactionDate).getTime() ||
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+
+    for (const tx of chronological) {
+      const isAdd = tx.transactionType === "ADDITION";
+      const isDed = tx.transactionType === "DEDUCTION";
+      const rollback = getSalaryRollbackStatus(tx.createdAt);
+      const debit = isAdd ? 0 : tx.amount;
+      const credit = isAdd ? tx.amount : 0;
+      running = running + credit - debit;
+
+      rows.push({
+        id: tx.id,
+        dateLabel: formatDubaiDate(tx.transactionDate),
+        title: tx.reason,
+        subtext: tx.notes ?? "",
+        badge: {
+          label: tx.transactionType,
+          tone: isDed ? "danger" : isAdd ? "success" : "neutral",
+        },
+        rollbackLabel: rollback.canModify
+          ? `${rollback.hoursRemaining}h left`
+          : undefined,
+        canModify: rollback.canModify,
+        debit,
+        credit,
+        balance: running,
+        tx,
+      });
+    }
+
+    return rows;
+  }, [employee]);
 
   async function handleDeleteDoc() {
     if (!deleteTarget) return;
@@ -251,100 +334,160 @@ export function EmployeeDetailView({
       {/* Employee Profile Header Card */}
       <Card className="border-border bg-card shadow-2xs">
         <CardContent className="p-5 sm:p-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center flex-1 min-w-0">
               {employee.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={employee.photoUrl}
                   alt={employee.fullName}
-                  className="size-24 sm:size-28 rounded-2xl object-cover border border-border shadow-sm shrink-0"
+                  className="h-36 w-32 sm:h-44 sm:w-36 rounded-2xl object-cover border border-[#D4C3BB] shadow-sm shrink-0"
                 />
               ) : (
-                <div className="flex size-24 sm:size-28 items-center justify-center rounded-2xl bg-secondary text-2xl font-semibold text-foreground border border-border shrink-0">
+                <div className="flex h-36 w-32 sm:h-44 sm:w-36 items-center justify-center rounded-2xl bg-[#F3DBCE] text-3xl font-semibold text-[#53443A] border border-[#D4C3BB] shrink-0">
                   {employee.fullName.slice(0, 2).toUpperCase()}
                 </div>
               )}
 
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                    {employee.fullName}
-                  </h1>
-                  {employee.employeeCode && (
-                    <Badge variant="gold" className="font-mono">
-                      {employee.employeeCode}
-                    </Badge>
-                  )}
-                  <StatusBadge
-                    status={
-                      employee.employmentStatus === "ACTIVE"
-                        ? "active"
-                        : "pending"
-                    }
-                    label={employee.employmentStatus}
-                  />
-                  {expiringIdOrVisa.length > 0 && (
-                    <div className="group/id-exp relative inline-flex">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-help ${
-                          expiringIdOrVisa.some(
-                            (d) => d.expiryStatus === "expired"
-                          )
-                            ? "border-rose-300 bg-rose-50 text-rose-700"
-                            : "border-amber-300 bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        <AlertTriangle className="size-3.5" />
-                        <span>
-                          {expiringIdOrVisa.some(
-                            (d) => d.expiryStatus === "expired"
-                          )
-                            ? "ID / Visa Expired"
-                            : "ID / Visa Expiring Soon"}
+              <div className="space-y-3 flex-1 min-w-0">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                      {employee.fullName}
+                    </h1>
+                    {employee.employeeCode && (
+                      <Badge variant="gold" className="font-mono">
+                        {employee.employeeCode}
+                      </Badge>
+                    )}
+                    <StatusBadge
+                      status={
+                        employee.employmentStatus === "ACTIVE"
+                          ? "active"
+                          : "pending"
+                      }
+                      label={employee.employmentStatus}
+                    />
+                    {expiringIdOrVisa.length > 0 && (
+                      <div className="group/id-exp relative inline-flex">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-help ${
+                            expiringIdOrVisa.some(
+                              (d) => d.expiryStatus === "expired"
+                            )
+                              ? "border-rose-300 bg-rose-50 text-rose-700"
+                              : "border-amber-300 bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          <AlertTriangle className="size-3.5" />
+                          <span>
+                            {expiringIdOrVisa.some(
+                              (d) => d.expiryStatus === "expired"
+                            )
+                              ? "ID / Visa Expired"
+                              : "ID / Visa Expiring Soon"}
+                          </span>
                         </span>
-                      </span>
-                      <div className="pointer-events-none invisible opacity-0 group-hover/id-exp:visible group-hover/id-exp:opacity-100 transition-opacity absolute left-0 top-full z-30 mt-2 w-64 rounded-xl border border-border bg-card p-3 text-xs shadow-xl">
-                        <p className="font-semibold text-foreground mb-1.5">
-                          Expiring within 2 Months
-                        </p>
-                        <div className="space-y-1">
-                          {expiringIdOrVisa.map((doc) => {
-                            const days = getDaysUntilDate(doc.expiresAt!);
-                            return (
-                              <div
-                                key={doc.id}
-                                className="flex items-center justify-between gap-2 text-[11px]"
-                              >
-                                <span className="font-medium text-foreground">
-                                  {doc.documentType === "EMIRATES_ID"
-                                    ? "Emirates ID"
-                                    : "UAE Visa"}
-                                </span>
-                                <span
-                                  className={
-                                    days < 0
-                                      ? "font-mono font-semibold text-rose-700"
-                                      : "font-mono font-semibold text-amber-800"
-                                  }
+                        <div className="pointer-events-none invisible opacity-0 group-hover/id-exp:visible group-hover/id-exp:opacity-100 transition-opacity absolute left-0 top-full z-30 mt-2 w-64 rounded-xl border border-border bg-card p-3 text-xs shadow-xl">
+                          <p className="font-semibold text-foreground mb-1.5">
+                            Expiring within 2 Months
+                          </p>
+                          <div className="space-y-1">
+                            {expiringIdOrVisa.map((doc) => {
+                              const days = getDaysUntilDate(doc.expiresAt!);
+                              return (
+                                <div
+                                  key={doc.id}
+                                  className="flex items-center justify-between gap-2 text-[11px]"
                                 >
-                                  {days < 0
-                                    ? `Expired (${formatDubaiDate(doc.expiresAt!)})`
-                                    : `${days}d left · ${formatDubaiDate(doc.expiresAt!)}`}
-                                </span>
-                              </div>
-                            );
-                          })}
+                                  <span className="font-medium text-foreground">
+                                    {doc.documentType === "EMIRATES_ID"
+                                      ? "Emirates ID"
+                                      : "UAE Visa"}
+                                  </span>
+                                  <span
+                                    className={
+                                      days < 0
+                                        ? "font-mono font-semibold text-rose-700"
+                                        : "font-mono font-semibold text-amber-800"
+                                    }
+                                  >
+                                    {days < 0
+                                      ? `Expired (${formatDubaiDate(doc.expiresAt!)})`
+                                      : `${days}d left · ${formatDubaiDate(doc.expiresAt!)}`}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">
+                    {employee.jobDesignation} · {employee.nationality} · Joined{" "}
+                    {formatDubaiDate(employee.joiningDate)}
+                  </p>
                 </div>
 
-                <p className="text-xs text-muted-foreground">
-                  {employee.jobDesignation} · {employee.nationality} · Joined{" "}
-                  {formatDubaiDate(employee.joiningDate)}
-                </p>
+                {/* Quick Info Strip filling the hero card cleanly */}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 pt-1">
+                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Mobile
+                    </p>
+                    <p className="font-mono text-xs font-semibold text-foreground truncate tabular-nums">
+                      {employee.mobileNumber}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Passport #
+                    </p>
+                    <p className="font-mono text-xs font-semibold text-foreground truncate tabular-nums">
+                      {employee.passportNumber}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Monthly Salary
+                    </p>
+                    <p className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                      {formatAED(employee.totalMonthlySalary)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Prev. Balance
+                    </p>
+                    <p
+                      className={`font-mono text-xs font-semibold tabular-nums ${
+                        employee.previousSalaryBalance > 0
+                          ? "text-[#B45309]"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {formatAED(employee.previousSalaryBalance)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#D4C3BB] bg-[#F3DBCE]/45 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#53443A]">
+                      Net Payable
+                    </p>
+                    <p className="font-mono text-xs font-bold text-[#543825] tabular-nums">
+                      {formatAED(employee.balanceSummary.netBalance)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Documents
+                    </p>
+                    <p className="text-xs font-semibold text-foreground">
+                      {currentDocs.length} uploaded
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -612,325 +755,361 @@ export function EmployeeDetailView({
         </Card>
       </div>
 
-      {/* Salary Balance Sheet (Per Employee) */}
-      <Card>
-        <CardHeader className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Wallet className="size-4 text-brand-gold-deep" />
-              <span>Salary Balance Sheet · {formatDubaiMonthYear()}</span>
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {formatDubaiMonthYear()} monthly salary, deductions (absent,
-              advance, etc.), previous balance fund, and net payable.
-            </p>
+      {/* Salary Balance Sheet (Compact Card + Popup Modal) */}
+      <Card className="border-[#D4C3BB]">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] text-[#543825]">
+              <Wallet className="size-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-foreground">
+                  Salary Balance Sheet · {formatDubaiMonthYear()}
+                </h2>
+                <Badge variant="outline" className="text-[11px] font-medium">
+                  {1 +
+                    (employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
+                    employee.salaryTransactions.length}{" "}
+                  entries
+                </Badge>
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Net Balance:{" "}
+                <span className="font-mono font-semibold text-[#543825] tabular-nums">
+                  {formatAED(employee.balanceSummary.netBalance)}
+                </span>{" "}
+                · Monthly salary, deductions, additions &amp; exports.
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() =>
-                downloadBalanceSheetExcel({
-                  filename: `${employee.employeeCode ?? employee.fullName}-balance-sheet-${new Date().toISOString().slice(0, 7)}.csv`,
-                  monthLabel: formatDubaiMonthYear(),
-                  summaries: [
-                    {
-                      employeeCode: employee.employeeCode,
-                      fullName: employee.fullName,
-                      jobDesignation: employee.jobDesignation,
-                      employmentStatus: employee.employmentStatus,
-                      ...employee.balanceSummary,
-                    },
-                  ],
-                  transactions: employee.salaryTransactions.map((tx) => ({
-                    employeeName: employee.fullName,
-                    transactionType: tx.transactionType,
-                    reason: tx.reason,
-                    amount: tx.amount,
-                    transactionDate: tx.transactionDate,
-                    notes: tx.notes,
-                  })),
-                })
-              }
-            >
-              <FileSpreadsheet className="size-3.5" />
-              <span>Excel</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                downloadBalanceSheetPdf({
-                  title: `Salary Balance Sheet · ${employee.fullName}`,
-                  monthLabel: formatDubaiMonthYear(),
-                  summaries: [
-                    {
-                      employeeCode: employee.employeeCode,
-                      fullName: employee.fullName,
-                      jobDesignation: employee.jobDesignation,
-                      employmentStatus: employee.employmentStatus,
-                      ...employee.balanceSummary,
-                    },
-                  ],
-                  transactions: employee.salaryTransactions.map((tx) => ({
-                    employeeName: employee.fullName,
-                    transactionType: tx.transactionType,
-                    reason: tx.reason,
-                    amount: tx.amount,
-                    transactionDate: tx.transactionDate,
-                    notes: tx.notes,
-                  })),
-                })
-              }
-            >
-              <Printer className="size-3.5" />
-              <span>PDF</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
               onClick={() => {
                 setEditTxTarget(null);
                 setSalarySheetOpen(true);
               }}
             >
-              <Plus className="size-4" />
-              <span>Deduct / Adjust Salary</span>
+              <Plus className="size-3.5" />
+              <span>Deduct / Adjust</span>
             </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-5 pt-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Base Salary
-              </p>
-              <p className="mt-1 font-mono text-sm font-semibold">
-                {formatAED(employee.balanceSummary.baseSalary)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Prev. Balance
-              </p>
-              <p className="mt-1 font-mono text-sm font-semibold">
-                {formatAED(employee.balanceSummary.previousBalance)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Additions
-              </p>
-              <p className="mt-1 font-mono text-sm font-semibold text-emerald-700">
-                +{formatAED(employee.balanceSummary.totalAdditions)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Deductions
-              </p>
-              <p className="mt-1 font-mono text-sm font-semibold text-rose-700">
-                -{formatAED(employee.balanceSummary.totalDeductions)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Paid
-              </p>
-              <p className="mt-1 font-mono text-sm font-semibold">
-                -{formatAED(employee.balanceSummary.totalPayments)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-brand-gold/50 bg-accent/45 p-3.5">
-              <p className="text-[11px] font-medium text-muted-foreground">
-                Net Balance
-              </p>
-              <p className="mt-1 font-mono text-sm font-bold text-foreground">
-                {formatAED(employee.balanceSummary.netBalance)}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 border-t border-border/80 pt-4">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Statement Breakdown
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {1 +
-                  (employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
-                  employee.salaryTransactions.length}{" "}
-                entries
-              </p>
-            </div>
-
-            <div className="divide-y divide-border/80 overflow-hidden rounded-xl border border-border bg-card">
-              {/* Current Month Base Salary Opening Entry */}
-              <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700">
-                    <CalendarCheck className="size-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-foreground">
-                        {formatDubaiMonthYear()} Salary
-                      </span>
-                      <Badge variant="gold" className="text-[10px]">
-                        Monthly Salary
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {employee.employmentStatus === "RESIGNED" ||
-                      employee.employmentStatus === "TERMINATED"
-                        ? `Excluded (${employee.employmentStatus})`
-                        : `Basic (${formatAED(employee.basicSalary)}) + Allowances (${formatAED(employee.allowances)})`}
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono font-semibold text-emerald-700 shrink-0">
-                  +{formatAED(employee.balanceSummary.baseSalary)}
-                </span>
-              </div>
-
-              {/* Previous Salary Balance Fund Entry (if > 0) */}
-              {employee.balanceSummary.previousBalance > 0 && (
-                <div className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
-                      <History className="size-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">
-                          Previous Salary Balance Fund
-                        </span>
-                        <Badge variant="warning" className="text-[10px]">
-                          Carried Forward
-                        </Badge>
-                      </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        Unpaid balance from previous month
-                      </p>
-                    </div>
-                  </div>
-                  <span className="font-mono font-semibold text-amber-800 shrink-0">
-                    +{formatAED(employee.balanceSummary.previousBalance)}
-                  </span>
-                </div>
-              )}
-
-              {employee.salaryTransactions.map((tx) => {
-                const rollback = getSalaryRollbackStatus(tx.createdAt);
-                const isDed = tx.transactionType === "DEDUCTION";
-                const isAdd = tx.transactionType === "ADDITION";
-                return (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between gap-4 px-4 py-3.5 text-sm transition-colors hover:bg-secondary/20"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        className={`flex size-9 shrink-0 items-center justify-center rounded-xl border ${
-                          isDed
-                            ? "border-rose-200 bg-rose-50 text-rose-700"
-                            : isAdd
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-sky-200 bg-sky-50 text-sky-700"
-                        }`}
-                      >
-                        {isDed ? (
-                          <MinusCircle className="size-4" />
-                        ) : isAdd ? (
-                          <PlusCircle className="size-4" />
-                        ) : (
-                          <Wallet className="size-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-foreground">
-                            {tx.reason}
-                          </span>
-                          <Badge
-                            variant={
-                              isDed
-                                ? "danger"
-                                : isAdd
-                                  ? "success"
-                                  : "outline"
-                            }
-                            className="text-[10px]"
-                          >
-                            {tx.transactionType}
-                          </Badge>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                              rollback.canModify
-                                ? "border-amber-300 bg-amber-50 text-amber-800"
-                                : "border-border bg-secondary text-muted-foreground"
-                            }`}
-                          >
-                            {rollback.canModify
-                              ? `Rollback: ${rollback.hoursRemaining}h left`
-                              : "Locked (>2d)"}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {formatDubaiDate(tx.transactionDate)}
-                          {tx.notes ? ` · ${tx.notes}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className={`font-mono font-semibold mr-1 ${
-                          tx.transactionType === "ADDITION"
-                            ? "text-emerald-700"
-                            : tx.transactionType === "DEDUCTION"
-                              ? "text-rose-700"
-                              : "text-foreground"
-                        }`}
-                      >
-                        {tx.transactionType === "ADDITION" ? "+" : "-"}
-                        {formatAED(tx.amount)}
-                      </span>
-                      {rollback.canModify && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            title="Edit within 2-day window"
-                            onClick={() => {
-                              setEditTxTarget(tx);
-                              setSalarySheetOpen(true);
-                            }}
-                          >
-                            <Edit3 className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            title="Rollback / delete within 2-day window"
-                            className="text-destructive hover:bg-rose-50"
-                            onClick={() => setDeleteTxTarget(tx)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+              onClick={() => setBalanceSheetOpen(true)}
+            >
+              <Eye className="size-4" />
+              <span>View &amp; Manage</span>
+            </Button>
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={balanceSheetOpen} onOpenChange={setBalanceSheetOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="space-y-3 border-b border-border/80 pb-3.5 pr-8">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <DialogTitle className="flex items-center gap-2 text-sm sm:text-base font-semibold">
+                  <Wallet className="size-4 text-[#543825] shrink-0" />
+                  <span className="truncate">
+                    Salary Statement · {formatDubaiMonthYear()}
+                  </span>
+                </DialogTitle>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {employee.fullName}
+                  {employee.employeeCode ? ` (${employee.employeeCode})` : ""} ·
+                  Monthly salary, deductions, additions &amp; running balance.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 px-2.5 text-xs whitespace-nowrap border-[#D4C3BB]"
+                  onClick={() =>
+                    downloadBalanceSheetExcel({
+                      filename: `${employee.employeeCode ?? employee.fullName}-balance-sheet-${new Date().toISOString().slice(0, 7)}.csv`,
+                      monthLabel: formatDubaiMonthYear(),
+                      summaries: [
+                        {
+                          employeeCode: employee.employeeCode,
+                          fullName: employee.fullName,
+                          jobDesignation: employee.jobDesignation,
+                          employmentStatus: employee.employmentStatus,
+                          ...employee.balanceSummary,
+                        },
+                      ],
+                      transactions: employee.salaryTransactions.map((tx) => ({
+                        employeeName: employee.fullName,
+                        transactionType: tx.transactionType,
+                        reason: tx.reason,
+                        amount: tx.amount,
+                        transactionDate: tx.transactionDate,
+                        notes: tx.notes,
+                      })),
+                    })
+                  }
+                >
+                  <FileSpreadsheet className="size-3.5" />
+                  <span>Excel</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 px-2.5 text-xs whitespace-nowrap border-[#D4C3BB]"
+                  onClick={() =>
+                    downloadBalanceSheetPdf({
+                      title: `Salary Balance Sheet · ${employee.fullName}`,
+                      monthLabel: formatDubaiMonthYear(),
+                      summaries: [
+                        {
+                          employeeCode: employee.employeeCode,
+                          fullName: employee.fullName,
+                          jobDesignation: employee.jobDesignation,
+                          employmentStatus: employee.employmentStatus,
+                          ...employee.balanceSummary,
+                        },
+                      ],
+                      transactions: employee.salaryTransactions.map((tx) => ({
+                        employeeName: employee.fullName,
+                        transactionType: tx.transactionType,
+                        reason: tx.reason,
+                        amount: tx.amount,
+                        transactionDate: tx.transactionDate,
+                        notes: tx.notes,
+                      })),
+                    })
+                  }
+                >
+                  <Printer className="size-3.5" />
+                  <span>PDF</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 gap-1.5 bg-[#543825] px-3 text-xs text-white hover:bg-[#6E4F3A] whitespace-nowrap"
+                  onClick={() => {
+                    setEditTxTarget(null);
+                    setSalarySheetOpen(true);
+                  }}
+                >
+                  <Plus className="size-3.5" />
+                  <span>Add Entry</span>
+                </Button>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-4 pt-1">
+            {/* Compact 6-metric strip */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Base Salary
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                  {formatAED(employee.balanceSummary.baseSalary)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Prev. Balance
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                  {formatAED(employee.balanceSummary.previousBalance)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Additions
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                  +{formatAED(employee.balanceSummary.totalAdditions)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Deductions
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold text-rose-700 tabular-nums whitespace-nowrap">
+                  -{formatAED(employee.balanceSummary.totalDeductions)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Paid
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                  -{formatAED(employee.balanceSummary.totalPayments)}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-2">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-[#543825]">
+                  Net Balance
+                </p>
+                <p className="mt-0.5 font-mono text-xs font-bold text-[#543825] tabular-nums whitespace-nowrap">
+                  {formatAED(employee.balanceSummary.netBalance)}
+                </p>
+              </div>
+            </div>
+
+            {/* Bank Statement Table */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Statement Breakdown
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {statementRows.length} entries
+                </p>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-[#D4C3BB] bg-card">
+                <table className="w-full min-w-[600px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#D4C3BB] bg-[#FAF2EE] text-[10px] font-semibold uppercase tracking-wider text-[#50453E]">
+                      <th className="px-3 py-2 w-24">Date</th>
+                      <th className="px-3 py-2">Description</th>
+                      <th className="px-3 py-2 text-right w-28">Debit (-)</th>
+                      <th className="px-3 py-2 text-right w-28">Credit (+)</th>
+                      <th className="px-3 py-2 text-right w-28">Balance</th>
+                      <th className="px-2 py-2 text-right w-16"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70 text-xs">
+                    {statementRows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className="transition-colors hover:bg-[#FAF2EE]/60"
+                      >
+                        <td className="px-3 py-2.5 align-top font-mono text-[11px] text-muted-foreground whitespace-nowrap tabular-nums">
+                          {row.dateLabel}
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-foreground">
+                              {row.title}
+                            </span>
+                            {row.badge && (
+                              <span
+                                className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+                                  row.badge.tone === "danger"
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                    : row.badge.tone === "success"
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : row.badge.tone === "warning"
+                                        ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                        : row.badge.tone === "gold"
+                                          ? "bg-[#F3DBCE]/70 text-[#53443A] border border-[#D4C3BB]"
+                                          : "bg-secondary text-muted-foreground border border-border"
+                                }`}
+                              >
+                                {row.badge.label}
+                              </span>
+                            )}
+                            {row.rollbackLabel && (
+                              <span className="text-[10px] text-amber-700">
+                                · {row.rollbackLabel}
+                              </span>
+                            )}
+                          </div>
+                          {row.subtext && (
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {row.subtext}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 align-top text-right font-mono text-[11px] whitespace-nowrap tabular-nums">
+                          {row.debit > 0 ? (
+                            <span className="font-medium text-rose-700">
+                              {formatAED(row.debit)}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/50">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 align-top text-right font-mono text-[11px] whitespace-nowrap tabular-nums">
+                          {row.credit > 0 ? (
+                            <span className="font-medium text-emerald-700">
+                              {formatAED(row.credit)}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/50">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 align-top text-right font-mono text-[11px] font-semibold text-foreground whitespace-nowrap tabular-nums">
+                          {formatAED(row.balance)}
+                        </td>
+                        <td className="px-2 py-2 align-top text-right whitespace-nowrap">
+                          {row.tx && row.canModify ? (
+                            <div className="inline-flex items-center gap-0.5">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-6"
+                                title="Edit within 2-day window"
+                                onClick={() => {
+                                  setEditTxTarget(row.tx!);
+                                  setSalarySheetOpen(true);
+                                }}
+                              >
+                                <Edit3 className="size-3" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-6 text-destructive hover:bg-rose-50"
+                                title="Delete / rollback within 2-day window"
+                                onClick={() => setDeleteTxTarget(row.tx!)}
+                              >
+                                <Trash2 className="size-3" />
+                              </Button>
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-[#D4C3BB] bg-[#FAF2EE]/80 text-[11px] font-semibold">
+                      <td colSpan={2} className="px-3 py-2.5 text-[#50453E]">
+                        Closing Net Balance ({formatDubaiMonthYear()})
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-rose-700 whitespace-nowrap tabular-nums">
+                        {formatAED(
+                          employee.balanceSummary.totalDeductions +
+                            employee.balanceSummary.totalPayments
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono text-emerald-700 whitespace-nowrap tabular-nums">
+                        {formatAED(
+                          employee.balanceSummary.baseSalary +
+                            employee.balanceSummary.previousBalance +
+                            employee.balanceSummary.totalAdditions
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-bold text-[#543825] whitespace-nowrap tabular-nums">
+                        {formatAED(employee.balanceSummary.netBalance)}
+                      </td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Employee Documents */}
       <Card>
