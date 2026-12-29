@@ -61,7 +61,10 @@ export default function RootLayout({
       lang="en"
       className={`${plusJakarta.variable} ${cormorant.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground selection:bg-accent selection:text-foreground">
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-background text-foreground selection:bg-accent selection:text-foreground"
+      >
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

@@ -1,7 +1,8 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { paymentCreateSchema } from "@/lib/validation/payment";
 import { listPayments, recordPayment } from "@/lib/services/payment.service";
+import { dispatchPaymentReceivedNotifications } from "@/lib/services/communications.service";
 import { recordAuditLog } from "@/lib/services/audit.service";
 
 export async function GET(request: Request) {
@@ -52,6 +53,21 @@ export async function POST(request: Request) {
     }
 
     const payment = await recordPayment(parsed.data);
+
+    if (payment.status === "PAID") {
+      after(async () => {
+        try {
+          await dispatchPaymentReceivedNotifications({
+            orderId: payment.orderId,
+            amount: Number(payment.amount),
+            method: payment.method,
+            reference: payment.reference,
+          });
+        } catch (notifyErr) {
+          console.error("Order paid notification error:", notifyErr);
+        }
+      });
+    }
 
     await recordAuditLog({
       adminId: session.sub !== "env-admin" ? session.sub : null,

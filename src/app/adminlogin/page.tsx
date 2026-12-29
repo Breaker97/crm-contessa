@@ -102,13 +102,9 @@ export default function SecretAdminLoginPage() {
       setCooldown(
         typeof data.cooldownSeconds === "number" ? data.cooldownSeconds : 60
       );
-      const channels = [
-        data.sentToWhatsApp ? "WhatsApp" : null,
-        data.sentToEmail ? "Email" : null,
-      ]
-        .filter(Boolean)
-        .join(" & ");
-      setOtpSentInfo(`6-digit OTP sent to ${admin.name}'s ${channels}.`);
+      setOtpSentInfo(
+        `6-digit OTP sent to ${admin.name}'s Email & WhatsApp.`
+      );
       setStep("otp");
     } catch {
       setError("Network error while sending OTP.");

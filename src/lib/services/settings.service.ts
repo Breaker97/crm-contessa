@@ -27,10 +27,10 @@ const DEFAULTS: Omit<AllSettingsSnapshot, "integrations"> = {
   },
   company: {
     brandName: "Contessa Collection LLC",
-    trnNumber: "",
-    phone: "",
-    email: "",
-    address: "Ajman, United Arab Emirates",
+    trnNumber: "100472468600003",
+    phone: "+971 58 989 8574",
+    email: "help@contessacollection.com",
+    address: "Beirut Street, Ajman, UAE",
   },
   currency: {
     defaultCurrency: "AED",
@@ -58,9 +58,15 @@ export async function getAllSettings(): Promise<AllSettingsSnapshot> {
   const integrationsRows = await db.integrationSetting.findMany();
   const integrations: AllSettingsSnapshot["integrations"] = {
     shopify: {
-      isEnabled: Boolean(env.SHOPIFY_STORE_DOMAIN && env.SHOPIFY_ADMIN_ACCESS_TOKEN),
+      isEnabled: Boolean(
+        env.SHOPIFY_STORE_DOMAIN &&
+          ((env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET) ||
+            env.SHOPIFY_ADMIN_ACCESS_TOKEN)
+      ),
       publicConfig: { storeDomain: env.SHOPIFY_STORE_DOMAIN },
-      hasSecrets: Boolean(env.SHOPIFY_ADMIN_ACCESS_TOKEN),
+      hasSecrets: Boolean(
+        env.SHOPIFY_CLIENT_SECRET || env.SHOPIFY_ADMIN_ACCESS_TOKEN
+      ),
     },
     email: {
       isEnabled: Boolean(env.EMAIL_FROM_ADDRESS && env.EMAIL_API_KEY),
@@ -68,9 +74,17 @@ export async function getAllSettings(): Promise<AllSettingsSnapshot> {
       hasSecrets: Boolean(env.EMAIL_API_KEY),
     },
     whatsapp: {
-      isEnabled: Boolean(env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN),
-      publicConfig: { phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID },
-      hasSecrets: Boolean(env.WHATSAPP_ACCESS_TOKEN),
+      isEnabled: Boolean(
+        (env.WHATSAPP_GATEWAY_BASE_URL && env.WHATSAPP_GATEWAY_TOKEN) ||
+          (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN)
+      ),
+      publicConfig: {
+        gatewayUrl: env.WHATSAPP_GATEWAY_BASE_URL,
+        phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+      },
+      hasSecrets: Boolean(
+        env.WHATSAPP_GATEWAY_TOKEN || env.WHATSAPP_ACCESS_TOKEN
+      ),
     },
     payment: {
       isEnabled: Boolean(env.PAYMENT_SECRET_KEY),
@@ -89,7 +103,16 @@ export async function getAllSettings(): Promise<AllSettingsSnapshot> {
 
   return {
     general: (map.get("crm.general") as Record<string, unknown>) ?? DEFAULTS.general,
-    company: (map.get("crm.company") as Record<string, unknown>) ?? DEFAULTS.company,
+    company: (() => {
+      const saved = (map.get("crm.company") as Record<string, unknown>) ?? {};
+      return {
+        brandName: saved.brandName || DEFAULTS.company.brandName,
+        trnNumber: saved.trnNumber || DEFAULTS.company.trnNumber,
+        phone: saved.phone || DEFAULTS.company.phone,
+        email: saved.email || DEFAULTS.company.email,
+        address: saved.address || DEFAULTS.company.address,
+      };
+    })(),
     currency: (map.get("crm.currency") as Record<string, unknown>) ?? DEFAULTS.currency,
     invoice: (map.get("crm.invoice") as Record<string, unknown>) ?? DEFAULTS.invoice,
     notifications:

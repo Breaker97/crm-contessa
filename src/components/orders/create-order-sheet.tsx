@@ -598,9 +598,9 @@ export function CreateOrderSheet({
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
               {/* LEFT COLUMN: Products & Payment (Shopify-style) */}
-              <div className="space-y-5 lg:col-span-7">
+              <div className="contents lg:order-1 lg:col-span-7 lg:block lg:space-y-5">
                 {/* Card 1: Products / Order Items */}
-                <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+                <div className="order-2 space-y-3 rounded-xl border border-border bg-background/60 p-4 lg:order-none">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Shirt className="size-4 text-brand-gold-deep" />
@@ -961,7 +961,7 @@ export function CreateOrderSheet({
                 </div>
 
                 {/* Card 2: Payment & Pricing Summary (Shopify-style) */}
-                <div className="space-y-4 rounded-xl border border-border bg-background/60 p-4">
+                <div className="order-4 space-y-4 rounded-xl border border-border bg-background/60 p-4 lg:order-none">
                   <div className="flex items-center gap-2">
                     <Banknote className="size-4 text-brand-gold-deep" />
                     <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1046,33 +1046,25 @@ export function CreateOrderSheet({
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground">
-                          Pay by Link (Paymob)
+                          Pay by Link
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          Draft until customer completes payment
+                          Not yet paid · record payment manually once paid
                         </p>
                       </div>
                     </button>
                   </div>
 
                   {paymentOption === "COD" ? (
-                    <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={generatePaymentLinkForCod}
-                        onChange={(e) =>
-                          setGeneratePaymentLinkForCod(e.target.checked)
-                        }
-                        className="size-4 accent-primary"
-                      />
-                      <span>
-                        Also generate a Paymob Payment Link for this COD order
-                      </span>
-                    </label>
+                    <p className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                      Order will be created as <strong>COD · Not Paid</strong>.
+                      Mark it paid once cash is collected.
+                    </p>
                   ) : (
                     <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
-                      Saved as a Draft Order (hidden from main Orders list)
-                      until Paymob confirms payment.
+                      Order will appear in Orders immediately as{" "}
+                      <strong>Pay by Link · Not Paid</strong>. Create the link
+                      manually in Paymob and record the payment once received.
                     </p>
                   )}
 
@@ -1171,9 +1163,9 @@ export function CreateOrderSheet({
               </div>
 
               {/* RIGHT COLUMN: Customer & Order Details (Shopify-style) */}
-              <div className="space-y-5 lg:col-span-5">
+              <div className="contents lg:order-2 lg:col-span-5 lg:block lg:space-y-5">
                 {/* Card 3: Customer Lookup & Shipping Address */}
-                <div className="space-y-3 rounded-xl border border-border bg-background/60 p-4">
+                <div className="order-1 space-y-3 rounded-xl border border-border bg-background/60 p-4 lg:order-none">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <User className="size-4 text-brand-gold-deep" />
@@ -1326,7 +1318,7 @@ export function CreateOrderSheet({
                 </div>
 
                 {/* Card 4: Order Details, Scheduling, Tags & Notes */}
-                <div className="space-y-3.5 rounded-xl border border-border bg-background/60 p-4">
+                <div className="order-3 space-y-3.5 rounded-xl border border-border bg-background/60 p-4 lg:order-none">
                   <div className="flex items-center gap-2">
                     <CalendarClock className="size-4 text-brand-gold-deep" />
                     <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1482,8 +1474,8 @@ export function CreateOrderSheet({
               <span>
                 {items.length} {items.length === 1 ? "item" : "items"} ·{" "}
                 {paymentOption === "PAYMENT_LINK"
-                  ? "Paymob Draft"
-                  : "Cash on Delivery"}
+                  ? "Pay by Link (Not Paid)"
+                  : "Cash on Delivery (Not Paid)"}
                 {deliveryPreset
                   ? ` · Est. ${deliveryPreset === "CUSTOM" ? "Custom Date" : `${deliveryPreset} Days`}`
                   : ""}
@@ -1504,9 +1496,7 @@ export function CreateOrderSheet({
               >
                 {saving
                   ? "Creating..."
-                  : paymentOption === "PAYMENT_LINK"
-                    ? `Create Draft & Paymob Link · ${formatAED(total)}`
-                    : `Create Order · ${formatAED(total)}`}
+                  : `Create Order · ${formatAED(total)}`}
               </Button>
             </div>
           </SheetFooter>

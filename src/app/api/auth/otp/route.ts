@@ -169,6 +169,8 @@ export async function POST(request: NextRequest) {
       if (admin.email) {
         emailPromise = sendEmailViaResend({
           to: admin.email,
+          fromName: "Contessa Collection",
+          fromEmail: "no-reply@contessacollection.com",
           subject: `Contessa CRM Login OTP: ${otp}`,
           html: `<!DOCTYPE html>
 <html lang="en">
@@ -237,10 +239,25 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const [emailRes, whatsappRes] = await Promise.all([
+      let [emailRes, whatsappRes] = await Promise.all([
         emailPromise ?? Promise.resolve(null),
         whatsappPromise ?? Promise.resolve(null),
       ]);
+
+      // Retry without urlButtonParams if Meta template has no URL/Copy button
+      if (
+        whatsappRes &&
+        !whatsappRes.ok &&
+        admin.whatsapp &&
+        isWhatsAppGatewayConfigured()
+      ) {
+        whatsappRes = await sendWhatsAppTemplateViaGateway({
+          toPhone: admin.whatsapp,
+          templateName: getEnv().WHATSAPP_OTP_TEMPLATE_NAME || "admin_otp",
+          languageCode: "en",
+          bodyParams: [otp],
+        });
+      }
 
       if (emailRes && !emailRes.ok) {
         console.error("[OTP] Email send failed:", emailRes.error);

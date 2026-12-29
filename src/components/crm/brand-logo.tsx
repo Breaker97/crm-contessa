@@ -10,6 +10,8 @@ interface BrandLogoProps {
   showSubtitle?: boolean;
   imageOnly?: boolean;
   inverted?: boolean;
+  plain?: boolean;
+  stacked?: boolean;
   className?: string;
 }
 
@@ -24,6 +26,8 @@ export function BrandLogo({
   showSubtitle = true,
   imageOnly = false,
   inverted = false,
+  plain = false,
+  stacked = false,
   className,
 }: BrandLogoProps) {
   const [imageError, setImageError] = React.useState(false);
@@ -32,22 +36,43 @@ export function BrandLogo({
   const boxSize =
     imageOnly && !collapsed
       ? "h-11 w-40 text-base"
-      : size === "sm"
-        ? "h-10 w-12 rounded-xl text-sm"
-        : isHero
-          ? "h-20 w-48 rounded-2xl text-2xl px-3"
-          : "h-11 w-14 rounded-xl text-base";
+      : stacked
+        ? size === "sm"
+          ? "h-7 w-28"
+          : "h-10 w-36"
+        : size === "sm"
+          ? "h-10 w-12 rounded-xl text-sm"
+          : isHero
+            ? "h-20 w-48 rounded-2xl text-2xl px-3"
+            : "h-11 w-14 rounded-xl text-base";
 
-  const imgW = imageOnly && !collapsed ? 160 : size === "sm" ? 48 : isHero ? 192 : 56;
-  const imgH = size === "sm" ? 40 : isHero ? 80 : 44;
+  const imgW =
+    imageOnly && !collapsed
+      ? 160
+      : stacked
+        ? 144
+        : size === "sm"
+          ? 48
+          : isHero
+            ? 192
+            : 56;
+  const imgH = stacked ? 28 : size === "sm" ? 40 : isHero ? 80 : 44;
 
   return (
-    <div className={cn("flex items-center gap-3 overflow-hidden", className)}>
+    <div
+      className={cn(
+        "flex overflow-hidden",
+        stacked
+          ? "flex-col items-center justify-center gap-0.5 text-center"
+          : "items-center gap-3",
+        className
+      )}
+    >
       {!imageError ? (
         <div
           className={cn(
             "relative flex shrink-0 items-center justify-center overflow-hidden",
-            inverted
+            inverted || plain
               ? "bg-transparent border-0 shadow-none"
               : "border border-border/80 bg-white shadow-2xs",
             boxSize
@@ -60,7 +85,7 @@ export function BrandLogo({
             height={imgH}
             className={cn(
               "size-full object-contain",
-              inverted ? "brightness-0 invert p-0" : "p-1"
+              inverted ? "brightness-0 invert p-0" : plain ? "p-0" : "p-1"
             )}
             onError={() => setImageError(true)}
             priority
@@ -78,30 +103,38 @@ export function BrandLogo({
       )}
 
       {!collapsed && !imageOnly && (
-        <div className="min-w-0 leading-tight">
-          <p
-            className={cn(
-              "font-serif font-semibold tracking-wide text-foreground truncate",
-              size === "sm"
-                ? "text-sm"
-                : size === "lg"
-                  ? "text-2xl"
-                  : "text-base"
-            )}
-          >
-            CONTESSA
-          </p>
-          {showSubtitle && (
-            <p
-              className={cn(
-                "uppercase text-muted-foreground truncate",
-                size === "sm"
-                  ? "text-[9px] tracking-[0.18em]"
-                  : "text-[10px] tracking-[0.2em]"
-              )}
-            >
-              Collection CRM
+        <div className={cn("min-w-0 leading-tight", stacked && "text-center")}>
+          {stacked ? (
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground whitespace-nowrap">
+              Contessa Collection CRM
             </p>
+          ) : (
+            <>
+              <p
+                className={cn(
+                  "font-serif font-semibold tracking-wide text-foreground truncate",
+                  size === "sm"
+                    ? "text-sm"
+                    : size === "lg"
+                      ? "text-2xl"
+                      : "text-base"
+                )}
+              >
+                CONTESSA
+              </p>
+              {showSubtitle && (
+                <p
+                  className={cn(
+                    "uppercase text-muted-foreground truncate",
+                    size === "sm"
+                      ? "text-[9px] tracking-[0.18em]"
+                      : "text-[10px] tracking-[0.2em]"
+                  )}
+                >
+                  Collection CRM
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

@@ -14,7 +14,11 @@ async function OrdersContent() {
   const data = await listOrders({ page: 1, pageSize: 20 });
 
   return (
-    <OrdersWorkspace initialItems={data.items} initialTotal={data.total} />
+    <OrdersWorkspace
+      initialItems={data.items}
+      initialTotal={data.total}
+      initialStats={data.stats}
+    />
   );
 }
 

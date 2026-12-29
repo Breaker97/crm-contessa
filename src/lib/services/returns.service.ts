@@ -223,20 +223,40 @@ export async function createExchangeRequest(
   input: z.infer<typeof createExchangeSchema>
 ) {
   const exchangeNumber = await generateExchangeNumber();
+  const requestedQtyById = new Map<string, number>();
+  for (const item of input.items) {
+    requestedQtyById.set(
+      item.orderItemId,
+      (requestedQtyById.get(item.orderItemId) ?? 0) + item.quantity
+    );
+  }
+
   const orderItems = await db.orderItem.findMany({
     where: {
       orderId: input.orderId,
-      id: { in: input.items.map((i) => i.orderItemId) },
+      id: { in: Array.from(requestedQtyById.keys()) },
     },
-    select: { id: true, unitPrice: true },
+    select: { id: true, unitPrice: true, quantity: true, titleSnapshot: true },
   });
-  const priceById = new Map(
-    orderItems.map((oi) => [oi.id, Number(oi.unitPrice)])
-  );
+  const orderItemById = new Map(orderItems.map((oi) => [oi.id, oi]));
+
+  for (const [orderItemId, combinedQty] of requestedQtyById.entries()) {
+    const purchased = orderItemById.get(orderItemId);
+    if (!purchased) {
+      throw new Error("One or more selected items do not belong to this order.");
+    }
+    if (combinedQty > purchased.quantity) {
+      throw new Error(
+        `Cannot return ${combinedQty} pc(s) of "${purchased.titleSnapshot}" — only ${purchased.quantity} purchased.`
+      );
+    }
+  }
+
   const returnedTotal = Number(
-    input.items
+    Array.from(requestedQtyById.entries())
       .reduce(
-        (sum, i) => sum + (priceById.get(i.orderItemId) ?? 0) * i.quantity,
+        (sum, [orderItemId, combinedQty]) =>
+          sum + Number(orderItemById.get(orderItemId)!.unitPrice) * combinedQty,
         0
       )
       .toFixed(2)

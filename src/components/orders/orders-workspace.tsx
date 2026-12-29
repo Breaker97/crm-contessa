@@ -72,16 +72,32 @@ function mapStatus(status: string): StatusTone {
   }
 }
 
+export interface OrderListStats {
+  confirmedCount: number;
+  draftCount: number;
+  urgentCount: number;
+  nextDueDate: string | null;
+  awaitingCount: number;
+  awaitingVolume: number;
+  totalVolume: number;
+  totalGarments: number;
+}
+
 export function OrdersWorkspace({
   initialItems,
   initialTotal,
+  initialStats,
 }: {
   initialItems: OrderListItem[];
   initialTotal: number;
+  initialStats?: OrderListStats;
 }) {
   const router = useRouter();
   const [items, setItems] = React.useState<OrderListItem[]>(initialItems);
   const [total, setTotal] = React.useState(initialTotal);
+  const [serverStats, setServerStats] = React.useState<OrderListStats | null>(
+    initialStats ?? null
+  );
   const [search, setSearch] = React.useState("");
   const [status, setStatus] = React.useState("all");
   const [source, setSource] = React.useState("all");
@@ -93,11 +109,18 @@ export function OrdersWorkspace({
   const [createOpen, setCreateOpen] = React.useState(false);
 
   const fetchOrders = React.useCallback(
-    async (opts?: { q?: string; st?: string; src?: string; p?: number }) => {
+    async (opts?: {
+      q?: string;
+      st?: string;
+      src?: string;
+      urg?: boolean;
+      p?: number;
+    }) => {
       const params = new URLSearchParams({
         search: opts?.q ?? search,
         status: opts?.st ?? status,
         source: opts?.src ?? source,
+        urgentOnly: String(opts?.urg ?? urgentOnly),
         page: String(opts?.p ?? page),
         pageSize: "20",
       });
@@ -107,9 +130,10 @@ export function OrdersWorkspace({
         setItems(data.items ?? []);
         setTotal(data.total ?? 0);
         setTotalPages(data.totalPages ?? 1);
+        if (data.stats) setServerStats(data.stats);
       }
     },
-    [search, status, source, page]
+    [search, status, source, urgentOnly, page]
   );
 
   const didMountRef = React.useRef(false);
@@ -119,20 +143,36 @@ export function OrdersWorkspace({
       return;
     }
     const timer = setTimeout(() => {
-      fetchOrders({ q: search, st: status, src: source, p: page });
+      fetchOrders({
+        q: search,
+        st: status,
+        src: source,
+        urg: urgentOnly,
+        p: page,
+      });
     }, 250);
     return () => clearTimeout(timer);
-  }, [search, status, source, page, fetchOrders]);
+  }, [search, status, source, urgentOnly, page, fetchOrders]);
 
   const columns: ColumnDef<OrderListItem>[] = [
     {
       key: "orderNumber",
       header: "Order",
       cell: (o) => {
-        const countdown = getDeliveryCountdown(o.expectedDeliveryDate);
-        const isTopUrgent = o.customLabel?.trim().toLowerCase() === "top urgent";
-        const showUrgentBadge = o.isUrgent && !isTopUrgent;
-        const otherLabel = isTopUrgent ? null : o.customLabel;
+        const isClosedOrder =
+          o.status === "SHIPPED" ||
+          o.status === "DELIVERED" ||
+          o.status === "CANCELLED";
+        const countdown = isClosedOrder
+          ? null
+          : getDeliveryCountdown(o.expectedDeliveryDate);
+        const isTopUrgent =
+          !isClosedOrder && o.customLabel?.trim().toLowerCase() === "top urgent";
+        const showUrgentBadge = !isClosedOrder && o.isUrgent && !isTopUrgent;
+        const otherLabel =
+          o.customLabel?.trim().toLowerCase() === "top urgent"
+            ? null
+            : o.customLabel;
         const dueDateFormatted = o.expectedDeliveryDate
           ? formatDubaiDate(o.expectedDeliveryDate).slice(0, 5)
           : null;
@@ -255,22 +295,34 @@ export function OrdersWorkspace({
     },
   ];
 
-  const displayedItems = React.useMemo(() => {
-    if (!urgentOnly) return items;
-    return items.filter((o) => {
-      const cd = getDeliveryCountdown(o.expectedDeliveryDate);
-      return (
-        o.isUrgent ||
-        o.customLabel?.trim().toLowerCase() === "top urgent" ||
-        Boolean(cd?.isUrgentSoon)
-      );
-    });
-  }, [items, urgentOnly]);
+  const displayedItems = items;
 
   const summaryStats = React.useMemo(() => {
+    if (serverStats) {
+      return {
+        draftCount: serverStats.draftCount,
+        confirmedCount: serverStats.confirmedCount,
+        urgentCount: serverStats.urgentCount,
+        nextDueLabel: serverStats.nextDueDate
+          ? formatDubaiDate(serverStats.nextDueDate).slice(0, 5)
+          : null,
+        awaitingCount: serverStats.awaitingCount,
+        awaitingVolume: serverStats.awaitingVolume,
+        totalVolume: serverStats.totalVolume,
+        totalGarments: serverStats.totalGarments,
+      };
+    }
+
     const draftCount = items.filter((o) => o.status === "DRAFT").length;
-    const confirmedCount = Math.max(0, items.length - draftCount);
+    const confirmedCount = items.filter((o) => o.status === "CONFIRMED").length;
     const urgentItems = items.filter((o) => {
+      if (
+        o.status === "SHIPPED" ||
+        o.status === "DELIVERED" ||
+        o.status === "CANCELLED"
+      ) {
+        return false;
+      }
       const cd = getDeliveryCountdown(o.expectedDeliveryDate);
       return (
         o.isUrgent ||
@@ -302,7 +354,7 @@ export function OrdersWorkspace({
       totalVolume,
       totalGarments,
     };
-  }, [items]);
+  }, [items, serverStats]);
 
   return (
     <div className="space-y-5">
@@ -422,7 +474,6 @@ export function OrdersWorkspace({
               }}
             >
               <option value="all">All Statuses</option>
-              <option value="DRAFT">Drafts (Unpaid Links)</option>
               <option value="PENDING">Pending</option>
               <option value="CONFIRMED">Confirmed</option>
               <option value="SHIPPED">Shipped</option>
@@ -459,7 +510,6 @@ export function OrdersWorkspace({
             wrapperClassName="w-40"
           >
             <option value="all">All Statuses</option>
-            <option value="DRAFT">Drafts (Unpaid Links)</option>
             <option value="PENDING">Pending</option>
             <option value="CONFIRMED">Confirmed</option>
             <option value="SHIPPED">Shipped</option>
@@ -487,7 +537,10 @@ export function OrdersWorkspace({
           type="button"
           variant={urgentOnly ? "default" : "outline"}
           size="sm"
-          onClick={() => setUrgentOnly((v) => !v)}
+          onClick={() => {
+            setPage(1);
+            setUrgentOnly((v) => !v);
+          }}
           className={
             urgentOnly
               ? "h-10 rounded-xl bg-rose-700 text-white hover:bg-rose-800 ml-auto"
@@ -517,12 +570,20 @@ export function OrdersWorkspace({
           />
         }
         renderMobileCard={(o) => {
-          const countdown = getDeliveryCountdown(o.expectedDeliveryDate);
+          const isClosedOrder =
+            o.status === "SHIPPED" ||
+            o.status === "DELIVERED" ||
+            o.status === "CANCELLED";
+          const countdown = isClosedOrder
+            ? null
+            : getDeliveryCountdown(o.expectedDeliveryDate);
           return (
             <Link href={`/orders/${o.id}`} className="block">
               <Card
                 className={`transition-colors hover:border-brand-gold/50 ${
-                  o.isUrgent ? "border-rose-300 bg-rose-50/20" : ""
+                  !isClosedOrder && o.isUrgent
+                    ? "border-rose-300 bg-rose-50/20"
+                    : ""
                 }`}
               >
                 <CardContent className="p-4 space-y-2.5">
@@ -532,10 +593,14 @@ export function OrdersWorkspace({
                         <p className="font-mono text-xs font-semibold text-foreground">
                           {o.orderNumber}
                         </p>
-                        {o.isUrgent && <Badge variant="danger">URGENT</Badge>}
-                        {o.customLabel && (
-                          <Badge variant="gold">{o.customLabel}</Badge>
+                        {!isClosedOrder && o.isUrgent && (
+                          <Badge variant="danger">URGENT</Badge>
                         )}
+                        {o.customLabel &&
+                          !(
+                            isClosedOrder &&
+                            o.customLabel.trim().toLowerCase() === "top urgent"
+                          ) && <Badge variant="gold">{o.customLabel}</Badge>}
                       </div>
                       <p className="text-sm font-semibold text-foreground">
                         {o.customerName}

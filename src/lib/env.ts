@@ -65,6 +65,7 @@ const envSchema = z.object({
   WHATSAPP_ORDER_DELIVERED_TEMPLATE_NAME: z
     .string()
     .default("order_delivered"),
+  WHATSAPP_ORDER_PAID_TEMPLATE_NAME: z.string().default("order_paid"),
   PAYMENT_GATEWAY_NAME: z.string().optional().default("Paymob UAE"),
   PAYMENT_SECRET_KEY: z.string().optional().default(""),
   PAYMOB_BASE_URL: z.string().default("https://uae.paymob.com"),

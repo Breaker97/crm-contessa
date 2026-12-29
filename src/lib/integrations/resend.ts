@@ -13,6 +13,8 @@ export async function sendEmailViaResend(params: {
   to: string;
   subject: string;
   html: string;
+  fromName?: string;
+  fromEmail?: string;
 }): Promise<ResendSendResult> {
   const env = getEnv();
   if (!env.EMAIL_API_KEY || !env.EMAIL_FROM_ADDRESS) {
@@ -22,6 +24,12 @@ export async function sendEmailViaResend(params: {
     };
   }
 
+  const rawFrom = (params.fromEmail?.trim() || env.EMAIL_FROM_ADDRESS).trim();
+  const displayName = params.fromName?.trim() || "Contessa Collection";
+  const from = rawFrom.includes("<")
+    ? rawFrom
+    : `${displayName} <${rawFrom}>`;
+
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -30,7 +38,7 @@ export async function sendEmailViaResend(params: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: env.EMAIL_FROM_ADDRESS,
+        from,
         to: [params.to],
         subject: params.subject,
         html: params.html,

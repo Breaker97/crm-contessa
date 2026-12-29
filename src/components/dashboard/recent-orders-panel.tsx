@@ -45,7 +45,13 @@ export function RecentOrdersPanel({
       key: "orderNumber",
       header: "Order",
       cell: (o) => {
-        const countdown = getDeliveryCountdown(o.expectedDeliveryDate);
+        const isClosedOrder =
+          o.status === "SHIPPED" ||
+          o.status === "DELIVERED" ||
+          o.status === "CANCELLED";
+        const countdown = isClosedOrder
+          ? null
+          : getDeliveryCountdown(o.expectedDeliveryDate);
         return (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -55,8 +61,14 @@ export function RecentOrdersPanel({
               >
                 {o.orderNumber}
               </Link>
-              {o.isUrgent && <Badge variant="danger">URGENT</Badge>}
-              {o.customLabel && <Badge variant="gold">{o.customLabel}</Badge>}
+              {!isClosedOrder && o.isUrgent && (
+                <Badge variant="danger">URGENT</Badge>
+              )}
+              {o.customLabel &&
+                !(
+                  isClosedOrder &&
+                  o.customLabel.trim().toLowerCase() === "top urgent"
+                ) && <Badge variant="gold">{o.customLabel}</Badge>}
             </div>
             <p className="text-xs text-muted-foreground">
               {formatDubaiDate(o.orderedAt)}
@@ -219,7 +231,13 @@ export function RecentOrdersPanel({
               />
             }
             renderMobileCard={(o) => {
-              const countdown = getDeliveryCountdown(o.expectedDeliveryDate);
+              const isClosedOrder =
+                o.status === "SHIPPED" ||
+                o.status === "DELIVERED" ||
+                o.status === "CANCELLED";
+              const countdown = isClosedOrder
+                ? null
+                : getDeliveryCountdown(o.expectedDeliveryDate);
               return (
                 <Link href={`/orders/${o.id}`} className="block px-3 py-1.5">
                   <Card className="border-[#D4C3BB]">

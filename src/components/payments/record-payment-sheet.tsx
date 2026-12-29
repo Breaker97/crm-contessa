@@ -54,6 +54,24 @@ export function RecordPaymentSheet({
   const [notes, setNotes] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = React.useState(open);
+
+  if (open && !prevOpen) {
+    setPrevOpen(true);
+    if (preselectedOrderId) {
+      setOrderId(preselectedOrderId);
+    }
+    setAmount(
+      preselectedAmount !== undefined && preselectedAmount > 0
+        ? preselectedAmount.toFixed(2)
+        : ""
+    );
+    setReference("");
+    setNotes("");
+    setError(null);
+  } else if (!open && prevOpen) {
+    setPrevOpen(false);
+  }
 
   React.useEffect(() => {
     if (!open) return;

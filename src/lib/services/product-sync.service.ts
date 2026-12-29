@@ -353,10 +353,24 @@ async function getCachedShopifyProductsCount(): Promise<number | null> {
 }
 
 export async function getProductSyncSummary() {
+  // Auto-expire stale RUNNING logs (> 5 min old) so the UI never stays stuck
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  await db.productSyncLog.updateMany({
+    where: {
+      status: "RUNNING",
+      startedAt: { lt: fiveMinutesAgo },
+    },
+    data: {
+      status: "FAILED",
+      finishedAt: new Date(),
+      errors: [{ message: "Previous sync timed out." }],
+    },
+  });
+
   const [totalShopifyProducts, recentLogs, liveShopifyCount] =
     await Promise.all([
       db.product.count({
-        where: { sourceType: "SHOPIFY", status: { not: "ARCHIVED" } },
+        where: { sourceType: "SHOPIFY" },
       }),
       db.productSyncLog.findMany({
         orderBy: { startedAt: "desc" },

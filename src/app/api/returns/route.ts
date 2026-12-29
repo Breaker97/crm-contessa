@@ -76,56 +76,64 @@ export async function POST(request: NextRequest) {
       let paymobError: string | null = null;
 
       if (parsed.data.generatePaymentLink && netDue > 0) {
-        const order = await db.order.findUnique({
-          where: { id: parsed.data.orderId },
-          include: { customer: true },
-        });
-        if (order) {
-          const env = getEnv();
-          const origin = (
-            env.APP_URL && !env.APP_URL.includes("localhost")
-              ? env.APP_URL
-              : request.nextUrl.origin
-          ).replace(/\/+$/, "");
-
-          const paymobRes = await createPaymobIntention({
-            orderNumber: exchange.exchangeNumber,
-            amountAed: netDue,
-            customer: {
-              fullName: order.customer.fullName,
-              phone: order.customer.phone,
-              email: order.customer.email,
-              city: order.customer.city,
-            },
-            items: [
-              {
-                name: `Exchange Balance (${exchange.exchangeNumber})`,
-                amountAed: netDue,
-                quantity: 1,
-              },
-            ],
-            notificationUrl: `${origin}/api/webhooks/paymob`,
-            redirectionUrl: `${origin}/payment/result?orderId=${order.id}`,
+        try {
+          const order = await db.order.findUnique({
+            where: { id: parsed.data.orderId },
+            include: { customer: true },
           });
+          if (order) {
+            const env = getEnv();
+            const origin = (
+              env.APP_URL && !env.APP_URL.includes("localhost")
+                ? env.APP_URL
+                : request.nextUrl.origin
+            ).replace(/\/+$/, "");
 
-          if (paymobRes.ok && paymobRes.checkoutUrl) {
-            paymobCheckoutUrl = paymobRes.checkoutUrl;
-            await recordAuditLog({
-              action: "order.paymob_link_created",
-              entity: "Order",
-              entityId: order.id,
-              metadata: {
-                orderNumber: exchange.exchangeNumber,
-                amountAed: netDue,
-                intentionId: paymobRes.intentionId ?? null,
-                checkoutUrl: paymobRes.checkoutUrl,
-                note: `Exchange ${exchange.exchangeNumber} payment link`,
+            const paymobRes = await createPaymobIntention({
+              orderNumber: exchange.exchangeNumber,
+              amountAed: netDue,
+              customer: {
+                fullName: order.customer.fullName,
+                phone: order.customer.phone,
+                email: order.customer.email,
+                city: order.customer.city,
               },
+              items: [
+                {
+                  name: `Exchange Balance (${exchange.exchangeNumber})`,
+                  amountAed: netDue,
+                  quantity: 1,
+                },
+              ],
+              notificationUrl: `${origin}/api/webhooks/paymob`,
+              redirectionUrl: `${origin}/payment/result?orderId=${order.id}`,
             });
-          } else {
-            paymobError =
-              paymobRes.error ?? "Unable to generate Paymob link for exchange.";
+
+            if (paymobRes.ok && paymobRes.checkoutUrl) {
+              paymobCheckoutUrl = paymobRes.checkoutUrl;
+              await recordAuditLog({
+                action: "order.paymob_link_created",
+                entity: "Order",
+                entityId: order.id,
+                metadata: {
+                  orderNumber: exchange.exchangeNumber,
+                  amountAed: netDue,
+                  intentionId: paymobRes.intentionId ?? null,
+                  checkoutUrl: paymobRes.checkoutUrl,
+                  note: `Exchange ${exchange.exchangeNumber} payment link`,
+                },
+              });
+            } else {
+              paymobError =
+                paymobRes.error ??
+                "Unable to generate Paymob link for exchange.";
+            }
           }
+        } catch (payErr) {
+          paymobError =
+            payErr instanceof Error
+              ? payErr.message
+              : "Exchange saved, but failed to generate payment link.";
         }
       }
 

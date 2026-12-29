@@ -205,7 +205,6 @@ export function SettingsWorkspace({
     { key: "invoice", label: "Invoices", icon: FileText },
     { key: "integrations", label: "Integrations & R2", icon: Store },
     { key: "notifications", label: "Notifications", icon: Bell },
-    { key: "security", label: "Security", icon: Lock },
   ];
 
   return (
@@ -480,8 +479,8 @@ export function SettingsWorkspace({
                 }
                 label={
                   initialSettings.integrations.shopify?.isEnabled
-                    ? "Configured in .env"
-                    : "Not Configured"
+                    ? "Connected"
+                    : "Not Connected"
                 }
               />
             </CardHeader>
@@ -507,8 +506,8 @@ export function SettingsWorkspace({
                 }
                 label={
                   initialSettings.integrations.email?.isEnabled
-                    ? "Configured in .env"
-                    : "Part 8"
+                    ? "Connected"
+                    : "Not Connected"
                 }
               />
             </CardHeader>
@@ -533,15 +532,15 @@ export function SettingsWorkspace({
                 }
                 label={
                   initialSettings.integrations.whatsapp?.isEnabled
-                    ? "Configured in .env"
-                    : "Part 8"
+                    ? "Connected"
+                    : "Not Connected"
                 }
               />
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">
               Managed via <code className="font-mono text-xs">.env</code>{" "}
-              (<code className="font-mono text-xs">WHATSAPP_PHONE_NUMBER_ID</code>,{" "}
-              <code className="font-mono text-xs">WHATSAPP_ACCESS_TOKEN</code>).
+              (<code className="font-mono text-xs">WHATSAPP_GATEWAY_BASE_URL</code>,{" "}
+              <code className="font-mono text-xs">WHATSAPP_GATEWAY_TOKEN</code>).
             </CardContent>
           </Card>
 
@@ -549,17 +548,17 @@ export function SettingsWorkspace({
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="flex items-center gap-2 text-base">
                 <CreditCard className="size-4 text-brand-gold-deep" />
-                Payment &amp; R2 Storage
+                Cloudflare R2 Storage
               </CardTitle>
               <StatusBadge
                 status={infraStatus.r2Configured ? "active" : "draft"}
-                label={infraStatus.r2Configured ? "R2 Ready" : "Env Managed"}
+                label={infraStatus.r2Configured ? "Connected" : "Not Connected"}
               />
             </CardHeader>
             <CardContent className="space-y-1.5 text-sm text-muted-foreground">
               <p>
-                Payment &amp; Cloudflare R2 credentials are managed exclusively
-                in <code className="font-mono text-xs">.env</code>.
+                Cloudflare R2 credentials are managed exclusively in{" "}
+                <code className="font-mono text-xs">.env</code>.
               </p>
               <p className="flex items-center gap-1.5 text-xs">
                 <HardDrive className="size-3.5" />
@@ -629,55 +628,6 @@ export function SettingsWorkspace({
                 <span>Save Notification Preferences</span>
               </Button>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Administrator Security & Password Change */}
-      {activeTab === "security" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Administrator Security ({adminEmail})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
-              <div className="space-y-1.5">
-                <Label htmlFor="cur-pw">Current Password</Label>
-                <Input
-                  id="cur-pw"
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="new-pw">New Password (min 10 chars)</Label>
-                <Input
-                  id="new-pw"
-                  type="password"
-                  required
-                  minLength={10}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="conf-pw">Confirm New Password</Label>
-                <Input
-                  id="conf-pw"
-                  type="password"
-                  required
-                  minLength={10}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                />
-              </div>
-              <Button type="submit" disabled={saving}>
-                <Lock className="size-4" />
-                <span>Update Administrator Password</span>
-              </Button>
-            </form>
           </CardContent>
         </Card>
       )}

@@ -11,10 +11,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const from = searchParams.get("from") ?? undefined;
   const to = searchParams.get("to") ?? undefined;
+  const source = searchParams.get("source") ?? undefined;
   const format = searchParams.get("format") ?? "json";
 
   try {
-    const report = await getAnalyticsReport({ from, to });
+    const report = await getAnalyticsReport({ from, to, source });
 
     if (format === "csv") {
       const lines = [

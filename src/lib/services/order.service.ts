@@ -25,16 +25,38 @@ async function generateInvoiceNumber(): Promise<string> {
   return `${prefix}${String(count + 1).padStart(4, "0")}`;
 }
 
+export interface OrderListStats {
+  confirmedCount: number;
+  draftCount: number;
+  urgentCount: number;
+  nextDueDate: string | null;
+  awaitingCount: number;
+  awaitingVolume: number;
+  totalVolume: number;
+  totalGarments: number;
+}
+
 export async function listOrders(params: {
   search?: string;
   status?: string;
   source?: string;
+  urgentOnly?: boolean;
   page?: number;
   pageSize?: number;
 }) {
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(50, Math.max(1, params.pageSize ?? 20));
   const q = params.search?.trim() ?? "";
+  const twoDaysFromNow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+
+  const urgentCondition: Prisma.OrderWhereInput = {
+    status: { notIn: ["SHIPPED", "DELIVERED", "CANCELLED"] },
+    OR: [
+      { isUrgent: true },
+      { customLabel: { equals: "top urgent", mode: "insensitive" } },
+      { expectedDeliveryDate: { lte: twoDaysFromNow } },
+    ],
+  };
 
   const where: Prisma.OrderWhereInput = {
     AND: [
@@ -44,6 +66,7 @@ export async function listOrders(params: {
       params.source && params.source !== "all"
         ? { source: params.source as Prisma.EnumOrderSourceFilter }
         : {},
+      params.urgentOnly ? urgentCondition : {},
       q
         ? {
             OR: [
@@ -64,7 +87,7 @@ export async function listOrders(params: {
     ],
   };
 
-  const [total, items] = await Promise.all([
+  const [total, items, allMatching] = await Promise.all([
     db.order.count({ where }),
     db.order.findMany({
       where,
@@ -77,7 +100,68 @@ export async function listOrders(params: {
         items: { select: { id: true, titleSnapshot: true, quantity: true } },
       },
     }),
+    db.order.findMany({
+      where,
+      select: {
+        status: true,
+        paymentStatus: true,
+        totalAmount: true,
+        isUrgent: true,
+        customLabel: true,
+        expectedDeliveryDate: true,
+        items: { select: { quantity: true } },
+      },
+    }),
   ]);
+
+  let confirmedCount = 0;
+  let draftCount = 0;
+  let urgentCount = 0;
+  let nextDueMs: number | null = null;
+  let awaitingCount = 0;
+  let awaitingVolume = 0;
+  let totalVolume = 0;
+  let totalGarments = 0;
+
+  for (const row of allMatching) {
+    const amt = Number(row.totalAmount);
+    totalVolume += amt;
+    totalGarments += row.items.reduce((s, i) => s + i.quantity, 0);
+    if (row.status === "CONFIRMED") confirmedCount += 1;
+    if (row.status === "DRAFT") draftCount += 1;
+    if (row.paymentStatus !== "PAID" && row.status !== "CANCELLED") {
+      awaitingCount += 1;
+      awaitingVolume += amt;
+    }
+    const isClosed =
+      row.status === "SHIPPED" ||
+      row.status === "DELIVERED" ||
+      row.status === "CANCELLED";
+    if (!isClosed) {
+      const dueMs = row.expectedDeliveryDate?.getTime() ?? null;
+      const isUrgentMatch =
+        row.isUrgent ||
+        row.customLabel?.trim().toLowerCase() === "top urgent" ||
+        (dueMs !== null && dueMs <= twoDaysFromNow.getTime());
+      if (isUrgentMatch) {
+        urgentCount += 1;
+        if (dueMs !== null && (nextDueMs === null || dueMs < nextDueMs)) {
+          nextDueMs = dueMs;
+        }
+      }
+    }
+  }
+
+  const stats: OrderListStats = {
+    confirmedCount,
+    draftCount,
+    urgentCount,
+    nextDueDate: nextDueMs !== null ? new Date(nextDueMs).toISOString() : null,
+    awaitingCount,
+    awaitingVolume: Number(awaitingVolume.toFixed(2)),
+    totalVolume: Number(totalVolume.toFixed(2)),
+    totalGarments,
+  };
 
   return {
     items: items.map((o) => ({
@@ -105,6 +189,7 @@ export async function listOrders(params: {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    stats,
   };
 }
 
@@ -631,12 +716,19 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
       throw new Error("Customer is required to create an order.");
     }
 
+    const paymentModeTag = isPayByLink
+      ? "Payment Mode: Pay by Link (Not Paid)"
+      : "Payment Mode: Cash on Delivery (COD · Not Paid)";
+    const combinedInternalNotes = input.internalNotes?.trim()
+      ? `${paymentModeTag}\n${input.internalNotes.trim()}`
+      : paymentModeTag;
+
     const order = await tx.order.create({
       data: {
         orderNumber,
         customerId,
         shippingAddressId,
-        status: isPayByLink ? "DRAFT" : "PENDING",
+        status: "PENDING",
         paymentStatus: "PENDING",
         source: input.source,
         currency: "AED",
@@ -646,7 +738,7 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
         shippingFee: Math.max(0, input.shippingFee),
         totalAmount,
         tailoringNotes: input.tailoringNotes || null,
-        internalNotes: input.internalNotes || null,
+        internalNotes: combinedInternalNotes,
         isUrgent: input.isUrgent ?? false,
         expectedDeliveryDate: expectedDate,
         customLabel: input.customLabel?.trim() || null,
@@ -668,29 +760,25 @@ export async function createOrder(input: z.infer<typeof orderCreateSchema>) {
       include: { items: true, customer: true },
     });
 
-    if (!isPayByLink) {
-      await tx.customer.update({
-        where: { id: customerId },
-        data: {
-          totalOrders: { increment: 1 },
-          totalSpent: { increment: totalAmount },
-          outstandingBalance: { increment: totalAmount },
-          lastOrderDate: new Date(),
-        },
-      });
-    }
+    await tx.customer.update({
+      where: { id: customerId },
+      data: {
+        totalOrders: { increment: 1 },
+        totalSpent: { increment: totalAmount },
+        outstandingBalance: { increment: totalAmount },
+        lastOrderDate: new Date(),
+      },
+    });
 
     return order;
   });
 
-  if (!isPayByLink) {
-    if (createdOrder.expectedDeliveryDate) {
-      scheduleUrgentOrderReminder({
-        orderId: createdOrder.id,
-        orderNumber: createdOrder.orderNumber,
-        expectedDeliveryDate: createdOrder.expectedDeliveryDate,
-      }).catch(() => {});
-    }
+  if (createdOrder.expectedDeliveryDate) {
+    scheduleUrgentOrderReminder({
+      orderId: createdOrder.id,
+      orderNumber: createdOrder.orderNumber,
+      expectedDeliveryDate: createdOrder.expectedDeliveryDate,
+    }).catch(() => {});
   }
 
   return createdOrder;

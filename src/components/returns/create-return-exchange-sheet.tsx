@@ -151,29 +151,44 @@ export function CreateReturnExchangeSheet({
 
   React.useEffect(() => {
     if (!open) return;
-    Promise.all([
-      fetch("/api/returns/options").then((r) => r.json()),
-      fetch("/api/orders/options").then((r) => r.json()),
-    ])
-      .then(([retData, ordData]) => {
-        setError(null);
-        setReqType(defaultType);
-        setPaymobResult(null);
-        if (retData?.ok) {
-          const loaded: ReturnableOrder[] = retData.orders ?? [];
-          setOrders(loaded);
-          const targetId = preselectedOrderId || orderId;
-          if (targetId) {
-            const found = loaded.find((o) => o.id === targetId);
-            setItemSelections(buildInitialSelections(found));
-          }
+    let cancelled = false;
+
+    const clearAndLoad = async () => {
+      const [retResult, ordResult] = await Promise.allSettled([
+        fetch("/api/returns/options").then((r) => r.json()),
+        fetch("/api/orders/options").then((r) => r.json()),
+      ]);
+      if (cancelled) return;
+
+      if (retResult.status === "fulfilled" && retResult.value?.ok) {
+        const loaded: ReturnableOrder[] = retResult.value.orders ?? [];
+        setOrders(loaded);
+        const targetId = preselectedOrderId || orderId;
+        if (targetId) {
+          const found = loaded.find((o) => o.id === targetId);
+          setItemSelections(buildInitialSelections(found));
         }
-        if (ordData?.ok) {
-          setProducts(ordData.products ?? []);
-        }
-      })
-      .catch(() => {});
-  }, [open, defaultType, preselectedOrderId, orderId]);
+      }
+      if (ordResult.status === "fulfilled" && ordResult.value?.ok) {
+        setProducts(ordResult.value.products ?? []);
+      }
+    };
+
+    clearAndLoad();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, preselectedOrderId, orderId]);
+
+  const [prevSheetOpen, setPrevSheetOpen] = React.useState(open);
+  if (open && !prevSheetOpen) {
+    setPrevSheetOpen(true);
+    setError(null);
+    setReqType(defaultType);
+    setPaymobResult(null);
+  } else if (!open && prevSheetOpen) {
+    setPrevSheetOpen(false);
+  }
 
   const effectiveOrderId = preselectedOrderId || orderId;
   const selectedOrder = orders.find((o) => o.id === effectiveOrderId);
@@ -338,8 +353,8 @@ export function CreateReturnExchangeSheet({
           ? {
               ...it,
               variantId: variant.id,
-              size: variant.size ?? it.size,
-              color: variant.color ?? it.color,
+              size: variant.size ?? "",
+              color: variant.color ?? "",
               unitPrice: variant.price,
             }
           : it
@@ -420,6 +435,13 @@ export function CreateReturnExchangeSheet({
           title: "Exchange Created & Payment Link Ready",
           description: `Paymob link generated for ${formatAED(Number(data.netDue ?? netDue))}.`,
         });
+        setReason("");
+        setNotes("");
+        setCustomPrice("");
+        setDeliveryCharge("");
+        setGeneratePaymentLink(false);
+        setReplacementItems([emptyReplacementItem()]);
+        setItemSelections(buildInitialSelections(selectedOrder));
         onSuccess();
         return;
       }

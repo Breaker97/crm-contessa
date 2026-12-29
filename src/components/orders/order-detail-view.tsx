@@ -43,6 +43,10 @@ const CUSTOM_LABEL_PRESETS = [
   { value: "Gift", label: "Gift", icon: Gift },
 ] as const;
 import { formatAED, formatDubaiDate, getDeliveryCountdown } from "@/lib/utils";
+import {
+  buildContessaInvoiceHtml,
+  openPrintableContessaInvoice,
+} from "@/lib/export-invoice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -240,6 +244,16 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   const [shipOpen, setShipOpen] = React.useState(false);
   const [markingDelivered, setMarkingDelivered] = React.useState(false);
   const [returnOpen, setReturnOpen] = React.useState(false);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [cancelReasonPreset, setCancelReasonPreset] = React.useState(
+    "Customer requested"
+  );
+  const [cancelReason, setCancelReason] = React.useState("");
+  const [cancelling, setCancelling] = React.useState(false);
+  const [previewImage, setPreviewImage] = React.useState<{
+    src: string;
+    title: string;
+  } | null>(null);
   const [paymobDialogOpen, setPaymobDialogOpen] = React.useState(false);
   const [paymobCustomAmount, setPaymobCustomAmount] = React.useState(
     String(order.pendingAmount > 0 ? order.pendingAmount : order.totalAmount)
@@ -457,6 +471,46 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
       });
     } finally {
       setMarkingDelivered(false);
+    }
+  }
+
+  async function handleCancelOrder() {
+    const finalReason =
+      cancelReasonPreset === "Custom reason"
+        ? cancelReason.trim() || "Cancelled by admin"
+        : cancelReason.trim()
+          ? `${cancelReasonPreset} — ${cancelReason.trim()}`
+          : cancelReasonPreset;
+    setCancelling(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "CANCELLED",
+          cancellationReason: finalReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({
+          tone: "error",
+          title: "Cancel Failed",
+          description: data.error ?? "Unable to cancel order.",
+        });
+        return;
+      }
+      setCancelOpen(false);
+      setCancelReasonPreset("Customer requested");
+      setCancelReason("");
+      toast({
+        tone: "success",
+        title: "Order Cancelled",
+        description: `Order ${order.orderNumber} cancelled. Customer notification queued.`,
+      });
+      router.refresh();
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -733,8 +787,14 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
             <span>Back to Orders</span>
           </Link>
           <p className="text-xs text-muted-foreground">
-            Ordered {formatDubaiDate(order.orderedAt)} · Currency:{" "}
-            {order.currency}
+            Ordered {formatDubaiDate(order.orderedAt)} at{" "}
+            {new Date(order.orderedAt).toLocaleTimeString("en-US", {
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
+              timeZone: "Asia/Dubai",
+            })}{" "}
+            · Currency: {order.currency}
           </p>
         </div>
 
@@ -769,23 +829,27 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
 
               <StatusBadge status={mapStatus(status)} label={status} />
 
-              {isUrgent && (
+              {isUrgent && !isFulfilled && !isDelivered && status !== "CANCELLED" && (
                 <Badge variant="danger" className="gap-1">
                   <Flame className="size-3" />
                   <span>URGENT</span>
                 </Badge>
               )}
-              {customLabel && (
-                <Badge variant="gold" className="gap-1">
-                  <Crown className="size-3" />
-                  <span>{customLabel}</span>
-                </Badge>
-              )}
+              {customLabel &&
+                !(
+                  (isFulfilled || isDelivered || status === "CANCELLED") &&
+                  customLabel.trim().toLowerCase() === "top urgent"
+                ) && (
+                  <Badge variant="gold" className="gap-1">
+                    <Crown className="size-3" />
+                    <span>{customLabel}</span>
+                  </Badge>
+                )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>{order.source}</span>
-              {countdown && (
+              {countdown && !isFulfilled && !isDelivered && status !== "CANCELLED" && (
                 <>
                   <span>·</span>
                   <span
@@ -815,16 +879,16 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
           </div>
 
           {/* Admin Action Toolbar */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:pb-0">
             {activeInvoice ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 text-xs gap-1.5"
+                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
                 onClick={() => setInvoiceOpen(true)}
               >
-                <FileText className="size-3.5" />
+                <FileText className="size-3 sm:size-3.5" />
                 <span>Invoice</span>
               </Button>
             ) : (
@@ -832,34 +896,12 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 text-xs gap-1.5"
+                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
                 disabled={generatingInvoice}
                 onClick={handleGenerateInvoice}
               >
-                <FileText className="size-3.5" />
-                <span>{generatingInvoice ? "Generating..." : "Invoice"}</span>
-              </Button>
-            )}
-            {order.paymentStatus !== "PAID" && order.status !== "CANCELLED" && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-9 px-3 text-xs gap-1.5"
-                disabled={generatingPaymob}
-                onClick={() => {
-                  const maxDue =
-                    order.pendingAmount > 0
-                      ? order.pendingAmount
-                      : order.totalAmount;
-                  setPaymobCustomAmount(maxDue.toFixed(2));
-                  setPaymobDialogOpen(true);
-                }}
-              >
-                <Link2 className="size-3.5" />
-                <span>
-                  {generatingPaymob ? "Creating..." : "Paymob Link"}
-                </span>
+                <FileText className="size-3 sm:size-3.5" />
+                <span>{generatingInvoice ? "Saving..." : "Invoice"}</span>
               </Button>
             )}
             {order.status !== "CANCELLED" && (
@@ -867,97 +909,46 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 text-xs gap-1.5"
+                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
                 onClick={() => setReturnOpen(true)}
               >
-                <RotateCcw className="size-3.5" />
+                <RotateCcw className="size-3 sm:size-3.5" />
                 <span>Return</span>
+              </Button>
+            )}
+            {status !== "CANCELLED" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg border-[#B91C1C]/40 px-2.5 text-[11px] text-[#991B1B] hover:bg-[#FEF2F2] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
+                onClick={() => setCancelOpen(true)}
+              >
+                <X className="size-3 sm:size-3.5" />
+                <span className="sm:hidden">Cancel</span>
+                <span className="hidden sm:inline">Cancel Order</span>
               </Button>
             )}
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3 text-xs gap-1.5 border-[#543825]/25 bg-[#F3DBCE] text-[#53443A] hover:bg-[#ebd0c1]"
+              className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg border-[#543825]/25 bg-[#F3DBCE] px-2.5 text-[11px] text-[#53443A] hover:bg-[#ebd0c1] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
               onClick={() => setPaymentOpen(true)}
             >
-              <CreditCard className="size-3.5" />
-              <span>
+              <CreditCard className="size-3 sm:size-3.5" />
+              <span className="sm:hidden">
+                {order.paymentStatus === "PAID" ? "Paid" : "Pay"}
+              </span>
+              <span className="hidden sm:inline">
                 {order.paymentStatus === "PAID"
                   ? "Payment Details"
                   : "Collect Payment"}
               </span>
             </Button>
-            {!isFulfilled && order.status !== "CANCELLED" ? (
-              <Button
-                type="button"
-                size="sm"
-                className="h-9 px-3.5 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
-                onClick={() => setShipOpen(true)}
-              >
-                <PackageCheck className="size-3.5" />
-                <span>Fulfill</span>
-              </Button>
-            ) : (
-              !isDelivered &&
-              order.status !== "CANCELLED" && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={markingDelivered}
-                  className="h-9 px-3.5 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
-                  onClick={handleMarkDelivered}
-                >
-                  <CheckCircle2 className="size-3.5" />
-                  <span>
-                    {markingDelivered ? "Updating..." : "Mark Delivered"}
-                  </span>
-                </Button>
-              )
-            )}
           </div>
         </div>
       </header>
-
-      {/* Paymob Checkout Link Banner */}
-      {paymobInfo && (
-        <Card className="border-brand-gold/50 bg-accent/35">
-          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-xs font-semibold text-foreground">
-                Paymob Checkout Link Ready ({formatAED(paymobInfo.amountAed)})
-              </p>
-              <p className="truncate font-mono text-xs text-muted-foreground">
-                {paymobInfo.url}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard.writeText(paymobInfo.url);
-                  toast({
-                    tone: "success",
-                    title: "Copied",
-                    description: "Paymob link copied to clipboard.",
-                  });
-                }}
-              >
-                <Copy className="size-3.5" />
-                <span>Copy Link</span>
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <a href={paymobInfo.url} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-3.5" />
-                  <span>Open</span>
-                </a>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Shopify-style 2-Column Order Detail Layout (8 / 4 split) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
@@ -1046,7 +1037,13 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                               <img
                                 src={item.imageUrl}
                                 alt={item.titleSnapshot}
-                                className="size-14 rounded-lg object-cover border border-border cursor-zoom-in transition-transform duration-150 group-hover/img:scale-105"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: item.imageUrl!,
+                                    title: item.titleSnapshot,
+                                  })
+                                }
+                                className="h-20 w-16 sm:h-16 sm:w-14 rounded-lg object-cover border border-border cursor-zoom-in transition-transform duration-150 group-hover/img:scale-105"
                               />
                               <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-2xl border border-border bg-card p-2 shadow-2xl opacity-0 scale-95 transition-all duration-150 md:block group-hover/img:opacity-100 group-hover/img:scale-100">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1597,23 +1594,9 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
             {order.status !== "CANCELLED" && order.pendingAmount > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#FAF2EE]/40 px-5 py-3">
                 <span className="text-xs text-muted-foreground">
-                  Switch to online payment or record cash collection
+                  Record a payment once collected (COD, payment link, or bank transfer)
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 px-3 text-xs gap-1.5"
-                    disabled={generatingPaymob}
-                    onClick={() => {
-                      setPaymobCustomAmount(order.pendingAmount.toFixed(2));
-                      setPaymobDialogOpen(true);
-                    }}
-                  >
-                    <Link2 className="size-3.5" />
-                    <span>Send Paymob Link</span>
-                  </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -2083,89 +2066,84 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
       {/* Printable UAE Tax Invoice Dialog */}
       {activeInvoice && (
         <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
-          <DialogContent className="max-w-xl">
-            <DialogHeader>
-              <DialogTitle className="flex items-center justify-between pr-8">
-                <span>Tax Invoice · {activeInvoice.invoiceNumber}</span>
+          <DialogContent className="max-w-4xl max-h-[92vh] flex flex-col p-4 sm:p-5">
+            <DialogHeader className="shrink-0 pr-8">
+              <DialogTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                <span>Invoice · {activeInvoice.invoiceNumber}</span>
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  onClick={() => window.print()}
+                  className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                  onClick={() => {
+                    const ok = openPrintableContessaInvoice({
+                      invoiceNumber: activeInvoice.invoiceNumber,
+                      orderNumber: order.orderNumber,
+                      orderedAt: order.orderedAt,
+                      issuedAt: activeInvoice.issuedAt,
+                      currency: activeInvoice.currency,
+                      paymentStatus: order.paymentStatus,
+                      source: order.source,
+                      subtotal: order.subtotal,
+                      discountAmount: order.discountAmount,
+                      shippingFee: order.shippingFee,
+                      vatAmount: order.vatAmount,
+                      totalAmount: order.totalAmount,
+                      paidAmount: order.paidAmount,
+                      pendingAmount: order.pendingAmount,
+                      tailoringNotes: order.tailoringNotes,
+                      customer: {
+                        fullName: order.customer.fullName,
+                        phone: order.customer.phone,
+                        email: order.customer.email,
+                      },
+                      shippingAddress: order.shippingAddress,
+                      items: order.items,
+                    });
+                    if (!ok) {
+                      toast({
+                        tone: "error",
+                        title: "Pop-up Blocked",
+                        description:
+                          "Please allow pop-ups in your browser to print or save the PDF invoice.",
+                      });
+                    }
+                  }}
                 >
                   <Printer className="size-4" />
-                  <span>Print / PDF</span>
+                  <span>Print / Save PDF</span>
                 </Button>
               </DialogTitle>
             </DialogHeader>
 
-            <div className="space-y-4 rounded-xl border border-border bg-white p-5 text-sm text-foreground">
-              <div className="flex items-start justify-between border-b border-border pb-4">
-                <div>
-                  <p className="font-serif text-lg font-semibold tracking-wide">
-                    CONTESSA COLLECTION LLC
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Ajman, United Arab Emirates
-                  </p>
-                </div>
-                <div className="text-right text-xs">
-                  <p className="font-mono font-semibold">
-                    {activeInvoice.invoiceNumber}
-                  </p>
-                  <p className="text-muted-foreground">
-                    Order: {order.orderNumber}
-                  </p>
-                  <p className="text-muted-foreground">
-                    Issued: {formatDubaiDate(activeInvoice.issuedAt)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="text-xs">
-                <p className="text-muted-foreground">Billed To</p>
-                <p className="font-semibold text-sm">
-                  {order.customer.fullName}
-                </p>
-                <p className="font-mono">{order.customer.phone}</p>
-              </div>
-
-              <div className="divide-y divide-border border-y border-border">
-                {order.items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex justify-between py-2 text-xs"
-                  >
-                    <span>
-                      {item.titleSnapshot} × {item.quantity}
-                    </span>
-                    <span className="font-mono font-medium">
-                      {formatAED(item.totalPrice)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Subtotal</span>
-                  <span className="font-mono">
-                    {formatAED(activeInvoice.subtotal)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Included UAE VAT (5%)</span>
-                  <span className="font-mono">
-                    {formatAED(activeInvoice.vatAmount)}
-                  </span>
-                </div>
-                <div className="flex justify-between pt-1.5 text-sm font-semibold">
-                  <span>Total ({activeInvoice.currency})</span>
-                  <span className="font-mono">
-                    {formatAED(activeInvoice.totalAmount)}
-                  </span>
-                </div>
-              </div>
+            <div className="mt-2 flex-1 overflow-hidden rounded-xl border border-[#D4C3BB] bg-white shadow-inner">
+              <iframe
+                title={`Invoice ${activeInvoice.invoiceNumber}`}
+                srcDoc={buildContessaInvoiceHtml({
+                  invoiceNumber: activeInvoice.invoiceNumber,
+                  orderNumber: order.orderNumber,
+                  orderedAt: order.orderedAt,
+                  issuedAt: activeInvoice.issuedAt,
+                  currency: activeInvoice.currency,
+                  paymentStatus: order.paymentStatus,
+                  source: order.source,
+                  subtotal: order.subtotal,
+                  discountAmount: order.discountAmount,
+                  shippingFee: order.shippingFee,
+                  vatAmount: order.vatAmount,
+                  totalAmount: order.totalAmount,
+                  paidAmount: order.paidAmount,
+                  pendingAmount: order.pendingAmount,
+                  tailoringNotes: order.tailoringNotes,
+                  customer: {
+                    fullName: order.customer.fullName,
+                    phone: order.customer.phone,
+                    email: order.customer.email,
+                  },
+                  shippingAddress: order.shippingAddress,
+                  items: order.items,
+                }).replace("window.print();", "")}
+                className="h-[72vh] w-full border-0 bg-white"
+              />
             </div>
           </DialogContent>
         </Dialog>
@@ -2281,11 +2259,83 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         </DialogContent>
       </Dialog>
 
+      {/* Cancel Order Confirmation Dialog */}
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancel Order · {order.orderNumber}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            <p className="text-xs text-muted-foreground">
+              Cancelling this order will send the WhatsApp cancellation template
+              (and email if available) to{" "}
+              <strong>{order.customer.fullName}</strong>.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="cancel-reason-preset">Cancellation Reason</Label>
+              <Select
+                id="cancel-reason-preset"
+                value={cancelReasonPreset}
+                onChange={(e) => setCancelReasonPreset(e.target.value)}
+              >
+                <option value="Customer requested">Customer requested</option>
+                <option value="Duplicate order">Duplicate order</option>
+                <option value="Out of stock">Out of stock</option>
+                <option value="Payment not received">
+                  Payment not received
+                </option>
+                <option value="Customer unreachable">
+                  Customer unreachable
+                </option>
+                <option value="Wrong size / item">Wrong size / item</option>
+                <option value="Custom reason">Custom reason</option>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cancel-reason">
+                {cancelReasonPreset === "Custom reason"
+                  ? "Custom Reason *"
+                  : "Additional Details (Optional)"}
+              </Label>
+              <Input
+                id="cancel-reason"
+                placeholder={
+                  cancelReasonPreset === "Custom reason"
+                    ? "Enter reason why this order is being cancelled"
+                    : "Optional note for timeline / audit log"
+                }
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCancelOpen(false)}
+              >
+                Keep Order
+              </Button>
+              <Button
+                type="button"
+                disabled={cancelling}
+                className="bg-[#B91C1C] text-white hover:bg-[#991B1B]"
+                onClick={handleCancelOrder}
+              >
+                {cancelling ? "Cancelling..." : "Confirm Cancel"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <RecordPaymentSheet
         open={paymentOpen}
         onOpenChange={setPaymentOpen}
         preselectedOrderId={order.id}
-        preselectedAmount={order.totalAmount}
+        preselectedAmount={
+          order.pendingAmount > 0 ? order.pendingAmount : order.totalAmount
+        }
         onSuccess={() => router.refresh()}
       />
 
@@ -2302,6 +2352,32 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         preselectedOrderId={order.id}
         onSuccess={() => router.refresh()}
       />
+
+      {/* Full-size Product Image Lightbox (Tap on Mobile / Click on Desktop) */}
+      <Dialog
+        open={Boolean(previewImage)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImage(null);
+        }}
+      >
+        <DialogContent className="max-w-md p-3 sm:p-4">
+          <DialogHeader className="pr-8">
+            <DialogTitle className="truncate text-sm font-semibold">
+              {previewImage?.title}
+            </DialogTitle>
+          </DialogHeader>
+          {previewImage && (
+            <div className="overflow-hidden rounded-xl border border-border bg-[#FAF2EE]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[75vh] w-full object-contain"
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
