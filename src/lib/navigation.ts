@@ -6,6 +6,7 @@ import {
   BarChart3,
   MessageSquare,
   Settings,
+  Store,
   UserCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -35,6 +36,15 @@ export const MAIN_NAVIGATION: NavItem[] = [
     href: "/orders",
     icon: ShoppingBag,
     description: "Standalone abaya & dress orders, tailoring, and invoices.",
+    group: "core",
+  },
+  {
+    id: "shopify-orders",
+    label: "Shopify Orders",
+    shortLabel: "Shopify",
+    href: "/shopify-orders",
+    icon: Store,
+    description: "Read-only unfulfilled Shopify orders queue (30-day fulfilled history).",
     group: "core",
   },
   {

@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   "/api/auth/challenge",
   "/api/health",
   "/api/cron/urgent-reminders",
+  "/api/webhooks/shopify/orders",
   "/api/webhooks/paymob",
   "/api/payments/retry",
 ];

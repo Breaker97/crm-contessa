@@ -65,6 +65,7 @@ import {
 import { RecordPaymentSheet } from "@/components/payments/record-payment-sheet";
 import { CreateDeliverySheet } from "@/components/shipping/create-delivery-sheet";
 import { CreateReturnExchangeSheet } from "@/components/returns/create-return-exchange-sheet";
+import { TailorOrderDialog } from "@/components/orders/tailor-order-dialog";
 
 export interface OrderDetailData {
   id: string;
@@ -240,6 +241,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
   );
   const [generatingInvoice, setGeneratingInvoice] = React.useState(false);
   const [invoiceOpen, setInvoiceOpen] = React.useState(false);
+  const [tailorOpen, setTailorOpen] = React.useState(false);
   const [paymentOpen, setPaymentOpen] = React.useState(false);
   const [shipOpen, setShipOpen] = React.useState(false);
   const [markingDelivered, setMarkingDelivered] = React.useState(false);
@@ -929,6 +931,17 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 <span>{generatingInvoice ? "Saving..." : "Invoice"}</span>
               </Button>
             )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-14 flex-col justify-center gap-1 rounded-xl border-[#9e7d1e]/40 bg-[#FAF6EB] px-2 text-[11px] font-semibold text-[#6E5310] shadow-none hover:bg-[#F3E9CE] sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
+              onClick={() => setTailorOpen(true)}
+            >
+              <Scissors className="size-4 sm:size-3.5" />
+              <span className="sm:hidden">Tailor</span>
+              <span className="hidden sm:inline">Print Tailor Order</span>
+            </Button>
             {order.status !== "CANCELLED" && (
               <Button
                 type="button"
@@ -1022,7 +1035,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                   )}
                 </div>
               </div>
-              {order.status !== "CANCELLED" && (
+            {order.status !== "CANCELLED" && (
                 <Button
                   type="button"
                   size="sm"
@@ -2372,6 +2385,18 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         onOpenChange={setReturnOpen}
         preselectedOrderId={order.id}
         onSuccess={() => router.refresh()}
+      />
+
+      <TailorOrderDialog
+        open={tailorOpen}
+        onOpenChange={setTailorOpen}
+        orderNumber={order.orderNumber}
+        orderedAt={order.orderedAt}
+        expectedDeliveryDate={order.expectedDeliveryDate}
+        isUrgent={order.isUrgent}
+        customLabel={order.customLabel}
+        tailoringNotes={order.tailoringNotes}
+        items={order.items}
       />
 
       {/* Full-size Product Image Lightbox (Tap on Mobile / Click on Desktop) */}

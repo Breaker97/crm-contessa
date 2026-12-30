@@ -46,6 +46,7 @@ const envSchema = z.object({
   SHOPIFY_CLIENT_ID: z.string().optional().default(""),
   SHOPIFY_CLIENT_SECRET: z.string().optional().default(""),
   SHOPIFY_ADMIN_ACCESS_TOKEN: z.string().optional().default(""),
+  SHOPIFY_WEBHOOK_SECRET: z.string().optional().default(""),
   SHOPIFY_API_VERSION: z.string().default("2025-01"),
   EMAIL_FROM_ADDRESS: z.string().optional().default(""),
   EMAIL_API_KEY: z.string().optional().default(""),
