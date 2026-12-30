@@ -193,7 +193,7 @@ export function BalanceSheetWorkspace({
           title="Salary Balance Sheet"
           description="Manage salary deductions (absent, advance, etc.), previous balance funds, and net payable per employee."
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <Button
                 type="button"
                 variant="outline"
@@ -205,8 +205,9 @@ export function BalanceSheetWorkspace({
                     transactions,
                   })
                 }
+                className="h-10 w-full justify-center text-xs sm:w-auto sm:text-sm"
               >
-                <FileSpreadsheet className="size-4" />
+                <FileSpreadsheet className="size-4 shrink-0" />
                 <span>Excel</span>
               </Button>
               <Button
@@ -220,12 +221,17 @@ export function BalanceSheetWorkspace({
                     transactions,
                   })
                 }
+                className="h-10 w-full justify-center text-xs sm:w-auto sm:text-sm"
               >
-                <Printer className="size-4" />
+                <Printer className="size-4 shrink-0" />
                 <span>PDF</span>
               </Button>
-              <Button type="button" onClick={() => openEntryForEmployee()}>
-                <Plus className="size-4" />
+              <Button
+                type="button"
+                onClick={() => openEntryForEmployee()}
+                className="col-span-2 h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:col-span-1 sm:w-auto sm:text-sm"
+              >
+                <Plus className="size-4 shrink-0" />
                 <span>Record Deduction / Entry</span>
               </Button>
             </div>
@@ -233,7 +239,7 @@ export function BalanceSheetWorkspace({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <StatCard
           title="Net Payable Balance"
           value={formatAED(totals.netBalance)}

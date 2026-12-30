@@ -757,54 +757,60 @@ export function EmployeeDetailView({
 
       {/* Salary Balance Sheet (Compact Card + Popup Modal) */}
       <Card className="border-[#D4C3BB]">
-        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] text-[#543825]">
+        <CardContent className="flex flex-col gap-3.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#D4C3BB] bg-[#FAF2EE] text-[#543825]">
               <Wallet className="size-5" />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-foreground">
-                  Salary Balance Sheet · {formatDubaiMonthYear()}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2 sm:justify-start">
+                <h2 className="text-[15px] sm:text-base font-semibold text-foreground truncate">
+                  Salary Balance Sheet
                 </h2>
-                <Badge variant="outline" className="text-[11px] font-medium">
+                <Badge
+                  variant="outline"
+                  className="shrink-0 text-[10px] sm:text-[11px] font-medium whitespace-nowrap"
+                >
                   {1 +
                     (employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
                     employee.salaryTransactions.length}{" "}
                   entries
                 </Badge>
               </div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                {formatDubaiMonthYear()}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
                 Net Balance:{" "}
                 <span className="font-mono font-semibold text-[#543825] tabular-nums">
                   {formatAED(employee.balanceSummary.netBalance)}
-                </span>{" "}
-                · Monthly salary, deductions, additions &amp; exports.
+                </span>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:shrink-0">
             <Button
               type="button"
               size="sm"
               variant="outline"
+              className="h-9.5 sm:h-9 w-full justify-center border-[#D4C3BB] text-xs hover:bg-[#FAF2EE] sm:w-auto"
               onClick={() => {
                 setEditTxTarget(null);
                 setSalarySheetOpen(true);
               }}
             >
-              <Plus className="size-3.5" />
-              <span>Deduct / Adjust</span>
+              <Plus className="size-3.5 shrink-0" />
+              <span className="truncate">Deduct / Adjust</span>
             </Button>
             <Button
               type="button"
               size="sm"
-              className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+              className="h-9.5 sm:h-9 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto"
               onClick={() => setBalanceSheetOpen(true)}
             >
-              <Eye className="size-4" />
-              <span>View &amp; Manage</span>
+              <Eye className="size-3.5 shrink-0" />
+              <span className="truncate">View &amp; Manage</span>
             </Button>
           </div>
         </CardContent>
@@ -1140,7 +1146,11 @@ export function EmployeeDetailView({
                       type="button"
                       disabled={!doc.previewUrl}
                       onClick={() => doc.previewUrl && setPreviewDoc(doc)}
-                      className="group relative h-40 w-full overflow-hidden border-b border-border bg-secondary/40 text-left cursor-pointer disabled:cursor-default"
+                      className={`group relative w-full overflow-hidden border-b border-border bg-secondary/40 text-left cursor-pointer disabled:cursor-default ${
+                        doc.previewUrl && isImage
+                          ? "h-36 sm:h-40"
+                          : "h-24 sm:h-40"
+                      }`}
                     >
                       {doc.previewUrl && isImage ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1150,16 +1160,36 @@ export function EmployeeDetailView({
                           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                         />
                       ) : doc.previewUrl && isPdf ? (
-                        <div className="relative h-full w-full bg-white">
-                          <iframe
-                            src={`${doc.previewUrl}#toolbar=0&navpanes=0&scrollbar=0`}
-                            title={doc.title}
-                            className="h-full w-full border-0 pointer-events-none"
-                          />
-                          <span className="absolute top-2.5 left-2.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
-                            PDF
-                          </span>
-                        </div>
+                        <>
+                          {/* Clean mobile PDF banner (avoids broken mini-iframe on mobile) */}
+                          <div className="flex h-full w-full items-center gap-3 bg-gradient-to-br from-[#FFF8F5] via-white to-[#F5ECE9] px-4 sm:hidden">
+                            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 shadow-2xs">
+                              <FileText className="size-6" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-block rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                                PDF Document
+                              </span>
+                              <p className="mt-1 truncate text-xs font-medium text-foreground">
+                                {doc.fileName}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground">
+                                Tap to preview full document
+                              </p>
+                            </div>
+                          </div>
+                          {/* Desktop iframe preview */}
+                          <div className="relative hidden h-full w-full bg-white sm:block">
+                            <iframe
+                              src={`${doc.previewUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+                              title={doc.title}
+                              className="h-full w-full border-0 pointer-events-none"
+                            />
+                            <span className="absolute top-2.5 left-2.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
+                              PDF
+                            </span>
+                          </div>
+                        </>
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted-foreground">
                           <FileText className="size-8 text-brand-gold-deep" />
@@ -1169,7 +1199,7 @@ export function EmployeeDetailView({
                         </div>
                       )}
                       {doc.previewUrl && (
-                        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-lg bg-foreground/80 px-2.5 py-1 text-[11px] font-medium text-background opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className="absolute bottom-2.5 right-2.5 hidden items-center gap-1 rounded-lg bg-foreground/80 px-2.5 py-1 text-[11px] font-medium text-background opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex">
                           <Eye className="size-3" />
                           <span>Click to Preview</span>
                         </span>
@@ -1225,10 +1255,10 @@ export function EmployeeDetailView({
                             type="button"
                             size="sm"
                             variant="default"
-                            className="flex-1 h-8 rounded-lg px-2.5 text-xs"
+                            className="flex-1 h-9 sm:h-8 rounded-lg bg-[#543825] px-2 text-[11px] sm:text-xs text-white hover:bg-[#6E4F3A]"
                             onClick={() => setPreviewDoc(doc)}
                           >
-                            <Eye className="size-3.5" />
+                            <Eye className="size-3.5 shrink-0" />
                             <span>View</span>
                           </Button>
                         )}
@@ -1237,11 +1267,12 @@ export function EmployeeDetailView({
                             asChild
                             size="sm"
                             variant="outline"
-                            className="flex-1 h-8 rounded-lg px-2.5 text-xs hover:border-brand-gold/60 hover:bg-accent/40"
+                            className="flex-1 h-9 sm:h-8 rounded-lg border-[#D4C3BB] px-2 text-[11px] sm:text-xs hover:bg-[#FAF2EE]"
                           >
                             <a href={doc.downloadUrl}>
-                              <Download className="size-3.5 text-brand-gold-deep" />
-                              <span>Download</span>
+                              <Download className="size-3.5 shrink-0 text-[#543825]" />
+                              <span className="hidden sm:inline">Download</span>
+                              <span className="sm:hidden">Save</span>
                             </a>
                           </Button>
                         )}
@@ -1249,7 +1280,7 @@ export function EmployeeDetailView({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 rounded-lg px-2.5 text-xs"
+                          className="h-9 sm:h-8 rounded-lg border-[#D4C3BB] px-2.5 text-[11px] sm:text-xs hover:bg-[#FAF2EE]"
                           title="Replace document"
                           onClick={() => {
                             setReplaceTarget({
@@ -1261,15 +1292,15 @@ export function EmployeeDetailView({
                             setDocOpen(true);
                           }}
                         >
-                          <RefreshCw className="size-3.5" />
-                          <span>Replace</span>
+                          <RefreshCw className="size-3.5 shrink-0" />
+                          <span className="hidden sm:inline">Replace</span>
                         </Button>
                         <Button
                           type="button"
                           size="icon"
                           variant="ghost"
                           title="Delete document"
-                          className="size-8 shrink-0 rounded-lg text-destructive hover:bg-rose-50"
+                          className="size-9 sm:size-8 shrink-0 rounded-lg text-destructive hover:bg-rose-50"
                           onClick={() => setDeleteTarget(doc)}
                         >
                           <Trash2 className="size-3.5" />

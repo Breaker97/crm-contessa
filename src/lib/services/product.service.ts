@@ -39,7 +39,7 @@ export async function listProducts(params: {
     ],
   };
 
-  const [total, items] = await Promise.all([
+  const [total, items, allMatching] = await Promise.all([
     db.product.count({ where }),
     db.product.findMany({
       where,
@@ -61,7 +61,29 @@ export async function listProducts(params: {
         },
       },
     }),
+    db.product.findMany({
+      where,
+      select: {
+        status: true,
+        sourceType: true,
+        basePrice: true,
+        compareAtPrice: true,
+      },
+    }),
   ]);
+
+  let activeCount = 0;
+  let onSaleCount = 0;
+  let shopifyCount = 0;
+  let customCount = 0;
+  for (const row of allMatching) {
+    if (row.status === "ACTIVE") activeCount += 1;
+    if (row.compareAtPrice !== null && Number(row.compareAtPrice) > Number(row.basePrice)) {
+      onSaleCount += 1;
+    }
+    if (row.sourceType === "SHOPIFY") shopifyCount += 1;
+    else customCount += 1;
+  }
 
   return {
     items: items.map((p) => ({
@@ -89,6 +111,12 @@ export async function listProducts(params: {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    stats: {
+      activeCount,
+      onSaleCount,
+      shopifyCount,
+      customCount,
+    },
   };
 }
 

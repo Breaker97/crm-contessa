@@ -321,22 +321,38 @@ export async function syncShopifyProducts(
     const message =
       err instanceof Error ? err.message : "Shopify product sync failed.";
 
-    const failedLog = await db.productSyncLog.update({
-      where: { id: activeSyncLog.id },
-      data: {
-        status: "FAILED",
-        finishedAt: new Date(),
-        failedCount: failedCount + 1,
-        errors: [...errors, { message }],
-      },
-    });
+    try {
+      const failedLog = await db.productSyncLog.update({
+        where: { id: activeSyncLog.id },
+        data: {
+          status: "FAILED",
+          finishedAt: new Date(),
+          failedCount: failedCount + 1,
+          errors: [...errors, { message }],
+        },
+      });
 
-    return {
-      syncLog: failedLog,
-      done: true,
-      nextOffset: offset,
-      totalFetched: failedLog.totalFetched,
-    };
+      return {
+        syncLog: failedLog,
+        done: true,
+        nextOffset: offset,
+        totalFetched: failedLog.totalFetched,
+      };
+    } catch (logErr) {
+      console.error("[product-sync] Failed to update sync log after error:", logErr);
+      return {
+        syncLog: {
+          ...activeSyncLog,
+          status: "FAILED",
+          finishedAt: new Date(),
+          failedCount: failedCount + 1,
+          errors: [...errors, { message }],
+        },
+        done: true,
+        nextOffset: offset,
+        totalFetched: activeSyncLog.totalFetched,
+      };
+    }
   }
 }
 

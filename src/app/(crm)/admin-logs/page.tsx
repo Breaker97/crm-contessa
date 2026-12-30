@@ -1,3 +1,4 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -19,13 +20,7 @@ async function AdminLogsContent() {
 
 export default function AdminLogsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="p-6 text-sm text-muted-foreground">
-          Loading admin activity logs...
-        </div>
-      }
-    >
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <AdminLogsContent />
     </Suspense>
   );

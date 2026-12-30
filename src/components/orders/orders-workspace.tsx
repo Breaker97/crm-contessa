@@ -365,7 +365,7 @@ export function OrdersWorkspace({
           <Button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+            className="hidden bg-[#543825] text-white hover:bg-[#6E4F3A] sm:inline-flex"
           >
             <Plus className="size-4" />
             <span>New Order</span>
@@ -374,33 +374,33 @@ export function OrdersWorkspace({
       />
 
       {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="bg-card">
-          <CardContent className="p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Active Orders</span>
-              <ShoppingBag className="size-4 text-brand-gold-deep" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Active Orders</span>
+              <ShoppingBag className="size-3.5 sm:size-4 shrink-0 text-brand-gold-deep" />
             </div>
-            <p className="text-2xl font-bold tabular-nums text-foreground">
+            <p className="text-lg sm:text-2xl font-bold tabular-nums text-foreground">
               {total}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {summaryStats.confirmedCount} confirmed · {summaryStats.draftCount}{" "}
               draft
             </p>
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardContent className="p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Urgent / Due Soon</span>
-              <Flame className="size-4 text-rose-600" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Urgent / Due Soon</span>
+              <Flame className="size-3.5 sm:size-4 shrink-0 text-rose-600" />
             </div>
-            <p className="text-2xl font-bold tabular-nums text-rose-700">
+            <p className="text-lg sm:text-2xl font-bold tabular-nums text-rose-700">
               {summaryStats.urgentCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {summaryStats.nextDueLabel
                 ? `Next due ${summaryStats.nextDueLabel}`
                 : "No urgent deadlines"}
@@ -408,31 +408,31 @@ export function OrdersWorkspace({
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardContent className="p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Awaiting Payment</span>
-              <Clock className="size-4 text-amber-600" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Awaiting Payment</span>
+              <Clock className="size-3.5 sm:size-4 shrink-0 text-amber-600" />
             </div>
-            <p className="text-2xl font-bold tabular-nums font-mono text-foreground">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-bold tabular-nums tracking-tight text-foreground whitespace-nowrap">
               {formatAED(summaryStats.awaitingVolume)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {summaryStats.awaitingCount} unpaid / partial
             </p>
           </CardContent>
         </Card>
 
-        <Card className="bg-card">
-          <CardContent className="p-4 space-y-1">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Collection Volume</span>
-              <Banknote className="size-4 text-emerald-700" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Collection Volume</span>
+              <Banknote className="size-3.5 sm:size-4 shrink-0 text-emerald-700" />
             </div>
-            <p className="text-2xl font-bold tabular-nums font-mono text-foreground">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-bold tabular-nums tracking-tight text-foreground whitespace-nowrap">
               {formatAED(summaryStats.totalVolume)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {summaryStats.totalGarments} garments
             </p>
           </CardContent>
@@ -441,7 +441,7 @@ export function OrdersWorkspace({
 
       {/* Search & Filters */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-sm">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}

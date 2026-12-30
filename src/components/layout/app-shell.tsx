@@ -269,26 +269,13 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Compact Mobile Header */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-end border-b border-border bg-card/95 px-4 backdrop-blur md:hidden relative">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-center border-b border-border bg-card/95 px-4 backdrop-blur md:hidden relative">
           <Link
             href="/"
-            className="absolute left-1/2 -translate-x-1/2 flex items-center"
+            className="flex items-center"
           >
             <BrandLogo size="sm" plain stacked />
           </Link>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCreateOrderOpen(true)}
-              className="gap-1 px-2.5"
-            >
-              <Plus className="size-4" />
-              <span>Order</span>
-            </Button>
-          </div>
         </header>
 
         {/* Desktop Top Navigation */}

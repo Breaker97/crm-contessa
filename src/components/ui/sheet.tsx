@@ -86,7 +86,10 @@ function SheetHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col space-y-1 px-5 pt-4 pb-3 pr-14 text-left", className)}
+      className={cn(
+        "flex flex-col space-y-1 px-4 pt-3.5 pb-3 pr-14 text-left sm:px-5 sm:pt-4",
+        className
+      )}
       {...props}
     />
   );
@@ -99,7 +102,7 @@ function SheetFooter({
   return (
     <div
       className={cn(
-        "sticky bottom-0 z-10 mt-auto flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-5 py-4 backdrop-blur sm:flex-row sm:justify-end md:rounded-b-2xl",
+        "sticky bottom-0 z-10 mt-auto flex flex-row items-center gap-2 border-t border-border bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:justify-end sm:px-5 sm:py-3.5 md:rounded-b-2xl [&>button]:flex-1 sm:[&>button]:flex-none",
         className
       )}
       {...props}

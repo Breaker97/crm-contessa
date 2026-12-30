@@ -157,7 +157,7 @@ export function EmployeeFormSheet({
       <SheetContent side="bottom" className="md:max-w-xl">
         <SheetHeader className="border-b border-border pb-4">
           <div className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
               <UserCheck className="size-4" />
             </span>
             <div>

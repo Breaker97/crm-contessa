@@ -299,71 +299,70 @@ export function CustomersWorkspace({
         <Button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="bg-[#543825] text-white hover:bg-[#6E4F3A] self-start sm:self-auto"
+          className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
         >
-          <UserPlus className="size-4" />
+          <UserPlus className="size-4 shrink-0" />
           <span>Add Customer</span>
         </Button>
       </div>
 
       {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Total Customers</span>
-              <Users className="size-4 text-[#543825]" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Total Customers</span>
+              <Users className="size-3.5 sm:size-4 shrink-0 text-[#543825]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground">
               {total}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {stats.uaeCount} UAE · {stats.gccCount} GCC
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Repeat Buyers</span>
-              <Sparkles className="size-4 text-[#264349]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Repeat Buyers</span>
+              <Sparkles className="size-3.5 sm:size-4 shrink-0 text-[#264349]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground">
               {stats.repeatBuyers}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {stats.repeatRate}% repeat rate
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Outstanding COD Due</span>
-              <Wallet className="size-4 text-[#B45309]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Outstanding Due</span>
+              <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#B45309]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-[#B45309]">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums tracking-tight text-[#B45309] whitespace-nowrap">
               {formatAED(stats.totalDue)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {stats.dueCount} customer{stats.dueCount === 1 ? "" : "s"} with
-              balance due
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              {stats.dueCount} with balance due
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Total Customer Spend</span>
-              <Banknote className="size-4 text-[#15803D]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card shadow-xs">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Customer Spend</span>
+              <Banknote className="size-3.5 sm:size-4 shrink-0 text-[#15803D]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums tracking-tight text-foreground whitespace-nowrap">
               {formatAED(stats.totalSpend)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               Across {stats.totalOrdersCount} order
               {stats.totalOrdersCount === 1 ? "" : "s"}
             </p>
@@ -373,7 +372,7 @@ export function CustomersWorkspace({
 
       {/* Main Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-md">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}

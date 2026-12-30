@@ -398,86 +398,86 @@ export function EmployeesWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
           <Button
             asChild
             variant="outline"
-            className="border-[#D4C3BB] hover:bg-[#FAF2EE]"
+            className="h-10 w-full justify-center border-[#D4C3BB] text-xs hover:bg-[#FAF2EE] sm:w-auto sm:text-sm"
           >
             <Link href="/employees/balance-sheet">
-              <Landmark className="size-4" />
-              <span>Balance Sheet</span>
+              <Landmark className="size-4 shrink-0" />
+              <span className="truncate">Balance Sheet</span>
             </Link>
           </Button>
           <Button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
           >
-            <UserPlus className="size-4" />
-            <span>Add Employee</span>
+            <UserPlus className="size-4 shrink-0" />
+            <span className="truncate">Add Employee</span>
           </Button>
         </div>
       </div>
 
       {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Active Staff</span>
-              <Users className="size-4 text-[#543825]" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Active Staff</span>
+              <Users className="size-3.5 sm:size-4 shrink-0 text-[#543825]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground truncate">
               {summary.activeCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {stats.onLeaveCount} on leave · {total} total
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Monthly Salary Total</span>
-              <Wallet className="size-4 text-[#15803D]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Monthly Salary</span>
+              <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#15803D]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums text-foreground truncate">
               {formatAED(summary.monthlyPayrollAed)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Active staff payroll
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              Active payroll
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Previous Balances Due</span>
-              <ReceiptText className="size-4 text-[#B45309]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Prev. Balances</span>
+              <ReceiptText className="size-3.5 sm:size-4 shrink-0 text-[#B45309]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-[#B45309]">
+            <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums text-[#B45309] truncate">
               {formatAED(stats.totalPrevBal)}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {stats.prevBalCount} staff with carry-over
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              {stats.prevBalCount} carry-over
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Expiring Docs (≤60D)</span>
-              <AlertTriangle className="size-4 text-[#B91C1C]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Expiring Docs</span>
+              <AlertTriangle className="size-3.5 sm:size-4 shrink-0 text-[#B91C1C]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-[#B91C1C]">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-[#B91C1C] truncate">
               {summary.expiringDocsCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Emirates ID / Visa alerts
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              EID / Visa ≤60D
             </p>
           </CardContent>
         </Card>
@@ -485,7 +485,7 @@ export function EmployeesWorkspace({
 
       {/* Search & Filters */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] sm:max-w-md">
+        <div className="relative w-full sm:flex-1 sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}

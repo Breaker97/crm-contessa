@@ -60,9 +60,17 @@ export interface SyncLogSnapshot {
   errors: unknown;
 }
 
+interface ProductStats {
+  activeCount: number;
+  onSaleCount: number;
+  shopifyCount: number;
+  customCount: number;
+}
+
 interface ProductsWorkspaceProps {
   initialItems: ProductListItem[];
   initialTotal: number;
+  initialStats?: ProductStats;
   initialSyncSummary: {
     latestLog: SyncLogSnapshot | null;
     totalShopifyProducts: number;
@@ -75,6 +83,7 @@ interface ProductsWorkspaceProps {
 export function ProductsWorkspace({
   initialItems,
   initialTotal,
+  initialStats,
   initialSyncSummary,
 }: ProductsWorkspaceProps) {
   const router = useRouter();
@@ -82,6 +91,9 @@ export function ProductsWorkspace({
 
   const [items, setItems] = React.useState<ProductListItem[]>(initialItems);
   const [total, setTotal] = React.useState(initialTotal);
+  const [serverStats, setServerStats] = React.useState<ProductStats | null>(
+    initialStats ?? null
+  );
   const [syncSummary, setSyncSummary] = React.useState(initialSyncSummary);
 
   const [search, setSearch] = React.useState("");
@@ -114,6 +126,7 @@ export function ProductsWorkspace({
         setItems(data.items ?? []);
         setTotal(data.total ?? 0);
         setTotalPages(data.totalPages ?? 1);
+        if (data.stats) setServerStats(data.stats);
       }
     },
     [search, sourceType, status, page]
@@ -242,6 +255,17 @@ export function ProductsWorkspace({
   }, [items, saleOnly]);
 
   const stats = React.useMemo(() => {
+    if (serverStats) {
+      const activePct =
+        total > 0 ? Math.round((serverStats.activeCount / total) * 100) : 0;
+      return {
+        activeCount: serverStats.activeCount,
+        activePct,
+        onSaleCount: serverStats.onSaleCount,
+        customTotal: serverStats.customCount,
+        shopifyTotal: serverStats.shopifyCount,
+      };
+    }
     const activeCount = items.filter((p) => p.status === "ACTIVE").length;
     const onSaleCount = items.filter(
       (p) => p.compareAtPrice !== null && p.compareAtPrice > p.basePrice
@@ -250,8 +274,14 @@ export function ProductsWorkspace({
     const activePct =
       items.length > 0 ? Math.round((activeCount / items.length) * 100) : 0;
 
-    return { activeCount, activePct, onSaleCount, customTotal };
-  }, [items, total, syncSummary.totalShopifyProducts]);
+    return {
+      activeCount,
+      activePct,
+      onSaleCount,
+      customTotal,
+      shopifyTotal: syncSummary.totalShopifyProducts,
+    };
+  }, [items, total, serverStats, syncSummary.totalShopifyProducts]);
 
   const latest = syncSummary.latestLog;
   const syncErrors = Array.isArray(latest?.errors)
@@ -282,30 +312,30 @@ export function ProductsWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
           <Button
             type="button"
             variant="outline"
             onClick={handleManualSync}
             disabled={syncing}
-            className="border-[#D4C3BB] hover:bg-[#FAF2EE]"
+            className="h-10 w-full justify-center border-[#D4C3BB] text-xs hover:bg-[#FAF2EE] sm:w-auto sm:text-sm"
           >
-            <RefreshCw className={`size-4 ${syncing ? "animate-spin" : ""}`} />
-            <span>
+            <RefreshCw className={`size-4 shrink-0 ${syncing ? "animate-spin" : ""}`} />
+            <span className="truncate">
               {syncing
                 ? syncProgressText
-                  ? `Syncing ${syncProgressText}...`
+                  ? `Sync ${syncProgressText}`
                   : "Syncing..."
-                : "Sync Catalogue"}
+                : "Sync"}
             </span>
           </Button>
           <Button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
           >
-            <Plus className="size-4" />
-            <span>Add Custom Product</span>
+            <Plus className="size-4 shrink-0" />
+            <span className="truncate">Add Product</span>
           </Button>
         </div>
       </div>
@@ -404,64 +434,64 @@ export function ProductsWorkspace({
       </Card>
 
       {/* 4 KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Total Products</span>
-              <Package className="size-4 text-[#543825]" />
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Total Products</span>
+              <Package className="size-3.5 sm:size-4 shrink-0 text-[#543825]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground truncate">
               {total}
             </p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {syncSummary.totalShopifyProducts} Shopify · {stats.customTotal}{" "}
               Custom
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Active Listings</span>
-              <CheckCircle2 className="size-4 text-[#15803D]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Active Listings</span>
+              <CheckCircle2 className="size-3.5 sm:size-4 shrink-0 text-[#15803D]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground truncate">
               {stats.activeCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {stats.activePct}% active on page
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              {stats.activePct}% of catalogue
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Synced from Shopify</span>
-              <Cloud className="size-4 text-[#264349]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">Synced Shopify</span>
+              <Cloud className="size-3.5 sm:size-4 shrink-0 text-[#264349]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground truncate">
               {syncSummary.totalShopifyProducts}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              {syncSummary.balanceToSync} remaining in queue
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              {syncSummary.balanceToSync} remaining
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#D4C3BB] bg-card">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>On Sale / Markdown</span>
-              <Tag className="size-4 text-[#B45309]" />
+        <Card className="overflow-hidden border-[#D4C3BB] bg-card">
+          <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
+              <span className="truncate">On Sale</span>
+              <Tag className="size-3.5 sm:size-4 shrink-0 text-[#B45309]" />
             </div>
-            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+            <p className="font-mono text-lg sm:text-2xl font-semibold tabular-nums text-foreground truncate">
               {stats.onSaleCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">
-              Compare-at pricing active
+            <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
+              Markdown active
             </p>
           </CardContent>
         </Card>
@@ -469,8 +499,8 @@ export function ProductsWorkspace({
 
       {/* Search & Filter Toolbar */}
       <Card className="border-[#D4C3BB] bg-card">
-        <CardContent className="p-3.5 flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px] sm:max-w-md">
+        <CardContent className="p-3 sm:p-3.5 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}

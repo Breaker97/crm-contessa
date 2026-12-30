@@ -182,15 +182,19 @@ export function CommunicationsWorkspace({
         title="Communications"
         description="WhatsApp and Email notification history managed automatically via Meta API & Resend."
         actions={
-          <Button type="button" onClick={() => setComposeOpen(true)}>
-            <Send className="size-4" />
+          <Button
+            type="button"
+            onClick={() => setComposeOpen(true)}
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
+          >
+            <Send className="size-4 shrink-0" />
             <span>Send Message</span>
           </Button>
         }
       />
 
       {/* 2 KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:gap-4">
         <StatCard
           title="WhatsApp Messages"
           value={String(data.summary.totalWhatsApp)}

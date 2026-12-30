@@ -798,53 +798,78 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
           </p>
         </div>
 
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <h1 className="font-mono text-xl sm:text-[22px] font-semibold tracking-tight text-foreground tabular-nums">
                 {order.orderNumber}
               </h1>
 
-              {order.paymentStatus === "PAID" ? (
-                <Badge variant="success" className="gap-1.5">
-                  <CheckCircle2 className="size-3" />
-                  <span>Paid</span>
-                </Badge>
-              ) : order.paymentStatus === "PARTIALLY_PAID" ? (
-                <Badge variant="warning" className="gap-1.5">
-                  <CircleDot className="size-3" />
-                  <span>Partially Paid</span>
-                </Badge>
-              ) : status === "DRAFT" ? (
-                <Badge variant="warning" className="gap-1.5">
-                  <Clock className="size-3" />
-                  <span>Payment Pending</span>
-                </Badge>
-              ) : (
-                <Badge variant="warning" className="gap-1.5">
-                  <Banknote className="size-3" />
-                  <span>Unpaid · COD</span>
-                </Badge>
-              )}
-
-              <StatusBadge status={mapStatus(status)} label={status} />
-
-              {isUrgent && !isFulfilled && !isDelivered && status !== "CANCELLED" && (
-                <Badge variant="danger" className="gap-1">
-                  <Flame className="size-3" />
-                  <span>URGENT</span>
-                </Badge>
-              )}
-              {customLabel &&
-                !(
-                  (isFulfilled || isDelivered || status === "CANCELLED") &&
-                  customLabel.trim().toLowerCase() === "top urgent"
-                ) && (
-                  <Badge variant="gold" className="gap-1">
-                    <Crown className="size-3" />
-                    <span>{customLabel}</span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {order.paymentStatus === "PAID" ? (
+                  <Badge
+                    variant="success"
+                    className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                  >
+                    <CheckCircle2 className="size-3" />
+                    <span>Paid</span>
+                  </Badge>
+                ) : order.paymentStatus === "PARTIALLY_PAID" ? (
+                  <Badge
+                    variant="warning"
+                    className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                  >
+                    <CircleDot className="size-3" />
+                    <span>Partial Paid</span>
+                  </Badge>
+                ) : status === "DRAFT" ? (
+                  <Badge
+                    variant="warning"
+                    className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                  >
+                    <Clock className="size-3" />
+                    <span>Pending</span>
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="warning"
+                    className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                  >
+                    <Banknote className="size-3" />
+                    <span>Unpaid · COD</span>
                   </Badge>
                 )}
+
+                <span className="shrink-0">
+                  <StatusBadge status={mapStatus(status)} label={status} />
+                </span>
+
+                {isUrgent &&
+                  !isFulfilled &&
+                  !isDelivered &&
+                  status !== "CANCELLED" && (
+                    <Badge
+                      variant="danger"
+                      className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                    >
+                      <Flame className="size-3" />
+                      <span>URGENT</span>
+                    </Badge>
+                  )}
+                {customLabel &&
+                  !(
+                    (isFulfilled || isDelivered || status === "CANCELLED") &&
+                    customLabel.trim().toLowerCase() === "top urgent"
+                  ) && (
+                    <Badge
+                      variant="gold"
+                      className="gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                    >
+                      <Crown className="size-3" />
+                      <span>{customLabel}</span>
+                    </Badge>
+                  )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -878,17 +903,17 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
             </div>
           </div>
 
-          {/* Admin Action Toolbar */}
-          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:pb-0">
+          {/* Admin Action Toolbar — equal-width stacked tiles on mobile, inline row on desktop */}
+          <div className="grid auto-cols-fr grid-flow-col gap-2 pt-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:pt-0">
             {activeInvoice ? (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
+                className="h-14 flex-col justify-center gap-1 rounded-xl border-[#D4C3BB] bg-[#FAF2EE] px-2 text-[11px] font-semibold text-[#543825] shadow-none hover:bg-[#F3DBCE] sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
                 onClick={() => setInvoiceOpen(true)}
               >
-                <FileText className="size-3 sm:size-3.5" />
+                <FileText className="size-4 sm:size-3.5" />
                 <span>Invoice</span>
               </Button>
             ) : (
@@ -896,11 +921,11 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
+                className="h-14 flex-col justify-center gap-1 rounded-xl border-[#D4C3BB] bg-[#FAF2EE] px-2 text-[11px] font-semibold text-[#543825] shadow-none hover:bg-[#F3DBCE] sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
                 disabled={generatingInvoice}
                 onClick={handleGenerateInvoice}
               >
-                <FileText className="size-3 sm:size-3.5" />
+                <FileText className="size-4 sm:size-3.5" />
                 <span>{generatingInvoice ? "Saving..." : "Invoice"}</span>
               </Button>
             )}
@@ -909,10 +934,10 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
+                className="h-14 flex-col justify-center gap-1 rounded-xl border-amber-300 bg-amber-50 px-2 text-[11px] font-semibold text-amber-800 shadow-none hover:bg-amber-100 sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
                 onClick={() => setReturnOpen(true)}
               >
-                <RotateCcw className="size-3 sm:size-3.5" />
+                <RotateCcw className="size-4 sm:size-3.5" />
                 <span>Return</span>
               </Button>
             )}
@@ -921,31 +946,26 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg border-[#B91C1C]/40 px-2.5 text-[11px] text-[#991B1B] hover:bg-[#FEF2F2] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
+                className="h-14 flex-col justify-center gap-1 rounded-xl border-rose-300 bg-rose-50 px-2 text-[11px] font-semibold text-rose-700 shadow-none hover:bg-rose-100 sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
                 onClick={() => setCancelOpen(true)}
               >
-                <X className="size-3 sm:size-3.5" />
+                <X className="size-4 sm:size-3.5" />
                 <span className="sm:hidden">Cancel</span>
                 <span className="hidden sm:inline">Cancel Order</span>
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 shrink-0 gap-1 whitespace-nowrap rounded-lg border-[#543825]/25 bg-[#F3DBCE] px-2.5 text-[11px] text-[#53443A] hover:bg-[#ebd0c1] sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs"
-              onClick={() => setPaymentOpen(true)}
-            >
-              <CreditCard className="size-3 sm:size-3.5" />
-              <span className="sm:hidden">
-                {order.paymentStatus === "PAID" ? "Paid" : "Pay"}
-              </span>
-              <span className="hidden sm:inline">
-                {order.paymentStatus === "PAID"
-                  ? "Payment Details"
-                  : "Collect Payment"}
-              </span>
-            </Button>
+            {order.paymentStatus !== "PAID" && order.pendingAmount > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-14 flex-col justify-center gap-1 rounded-xl bg-[#543825] px-2 text-[11px] font-semibold text-white shadow-none hover:bg-[#6E4F3A] sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-3 sm:text-xs"
+                onClick={() => setPaymentOpen(true)}
+              >
+                <CreditCard className="size-4 sm:size-3.5" />
+                <span className="sm:hidden">Pay</span>
+                <span className="hidden sm:inline">Collect Payment</span>
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -1062,8 +1082,8 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                               <Shirt className="size-5" />
                             </div>
                           )}
-                          <div className="min-w-0 space-y-1">
-                            <p className="text-sm font-semibold text-foreground truncate">
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <p className="text-sm font-semibold leading-snug text-foreground line-clamp-2 sm:truncate">
                               {item.titleSnapshot}
                             </p>
                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -1081,9 +1101,12 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                                 {formatAED(item.unitPrice)} × {item.quantity}
                               </span>
                             </div>
+                            <p className="font-mono text-sm font-semibold text-foreground tabular-nums sm:hidden">
+                              {formatAED(item.totalPrice)}
+                            </p>
                           </div>
                         </div>
-                        <span className="font-mono text-sm font-semibold text-foreground tabular-nums shrink-0">
+                        <span className="hidden font-mono text-sm font-semibold text-foreground tabular-nums shrink-0 sm:inline">
                           {formatAED(item.totalPrice)}
                         </span>
                       </div>
@@ -1440,7 +1463,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
               )}
             </CardContent>
             {!editingItems && order.status !== "CANCELLED" && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#FAF2EE]/40 px-5 py-3">
+              <div className="flex flex-col gap-2.5 border-t border-border bg-[#FAF2EE]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <span className="text-xs text-muted-foreground">
                   {isDelivered
                     ? `Delivered${latestDelivery?.courierName ? ` via ${latestDelivery.courierName}` : ""}`
@@ -1452,7 +1475,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                    className="h-10 w-full justify-center gap-1.5 bg-[#543825] px-4 text-xs font-semibold text-white hover:bg-[#6E4F3A] sm:h-8 sm:w-auto sm:px-3"
                     onClick={() => setShipOpen(true)}
                   >
                     <PackageCheck className="size-3.5" />
@@ -1464,7 +1487,7 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                       type="button"
                       size="sm"
                       disabled={markingDelivered}
-                      className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
+                      className="h-10 w-full justify-center gap-1.5 bg-[#543825] px-4 text-xs font-semibold text-white hover:bg-[#6E4F3A] sm:h-8 sm:w-auto sm:px-3"
                       onClick={handleMarkDelivered}
                     >
                       <CheckCircle2 className="size-3.5" />
@@ -1480,8 +1503,8 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
 
           {/* Dedicated Payment & Financial Breakdown Card */}
           <Card className="overflow-hidden border-[#D4C3BB]">
-            <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-border bg-[#FAF2EE]/60 px-5 py-3.5">
-              <div className="flex items-center gap-3 min-w-0">
+            <CardHeader className="flex flex-col gap-2.5 space-y-0 border-b border-border bg-[#FAF2EE]/60 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-5">
+              <div className="flex items-start gap-3 min-w-0 sm:items-center">
                 <span
                   className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
                     order.paymentStatus === "PAID"
@@ -1511,17 +1534,17 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
                           : "Unpaid"}
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
                     {order.paymentStatus === "PAID"
                       ? "Payment collected in full"
                       : status === "DRAFT"
-                        ? "Awaiting customer Paymob payment"
+                        ? "Awaiting customer payment"
                         : "Cash on Delivery (COD) · Customer pays upon delivery"}
                   </p>
                 </div>
               </div>
               <span
-                className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold tabular-nums shrink-0 ${
+                className={`self-start rounded-lg px-3 py-1.5 font-mono text-xs font-semibold tabular-nums shrink-0 sm:self-auto ${
                   order.paymentStatus === "PAID"
                     ? "bg-[#DCFCE7] text-[#166534]"
                     : "bg-[#FEF3C7] text-[#78350F]"
@@ -1592,21 +1615,19 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
             </CardContent>
 
             {order.status !== "CANCELLED" && order.pendingAmount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-[#FAF2EE]/40 px-5 py-3">
+              <div className="flex flex-col gap-2.5 border-t border-border bg-[#FAF2EE]/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <span className="text-xs text-muted-foreground">
                   Record a payment once collected (COD, payment link, or bank transfer)
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 px-3 text-xs gap-1.5 bg-[#543825] text-white hover:bg-[#6E4F3A]"
-                    onClick={() => setPaymentOpen(true)}
-                  >
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-10 w-full justify-center gap-1.5 bg-[#543825] px-4 text-xs font-semibold text-white hover:bg-[#6E4F3A] sm:h-8 sm:w-auto sm:px-3"
+                  onClick={() => setPaymentOpen(true)}
+                >
                     <CreditCard className="size-3.5" />
                     <span>Mark as Paid</span>
                   </Button>
-                </div>
               </div>
             )}
           </Card>

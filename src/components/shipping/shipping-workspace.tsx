@@ -230,16 +230,20 @@ export function ShippingWorkspace({
         title="Shipping"
         description={`${total} shipment${total === 1 ? "" : "s"} · UAE & GCC courier dispatch and AWB tracking.`}
         actions={
-          <Button type="button" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
+          <Button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
+          >
+            <Plus className="size-4 shrink-0" />
             <span>Create Shipment</span>
           </Button>
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <StatCard
-          title="Pending Dispatch"
+          title="Pending"
           value={String(summary.pendingCount)}
           icon={Clock}
         />

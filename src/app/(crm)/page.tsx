@@ -1,3 +1,4 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -92,7 +93,7 @@ function DashboardSkeleton() {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <DashboardContent />
     </Suspense>
   );

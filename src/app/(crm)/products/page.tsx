@@ -1,9 +1,9 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { listProducts } from "@/lib/services/product.service";
 import { getProductSyncSummary } from "@/lib/services/product-sync.service";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ProductsWorkspace } from "@/components/products/products-workspace";
 
 export const metadata: Metadata = {
@@ -21,6 +21,7 @@ async function ProductsContent() {
     <ProductsWorkspace
       initialItems={productsData.items}
       initialTotal={productsData.total}
+      initialStats={productsData.stats}
       initialSyncSummary={{
         latestLog: syncSummary.latestLog
           ? {
@@ -48,19 +49,7 @@ async function ProductsContent() {
 
 export default function ProductsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="space-y-4">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-64 rounded-2xl" />
-            ))}
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <ProductsContent />
     </Suspense>
   );

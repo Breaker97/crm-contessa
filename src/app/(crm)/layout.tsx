@@ -1,3 +1,4 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import { isFaizanAdmin, requireAdminSession } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/app-shell";
@@ -26,13 +27,7 @@ export default function CrmLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
-          Loading Contessa CRM...
-        </div>
-      }
-    >
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <AuthenticatedShell>{children}</AuthenticatedShell>
     </Suspense>
   );

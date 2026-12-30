@@ -184,33 +184,40 @@ export function PaymentsWorkspace({
         title="Payments"
         description={`${total} payment record${total === 1 ? "" : "s"} · COD, Bank Transfers, Payment Links & Refunds.`}
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
             <Button
               type="button"
               variant="outline"
               onClick={() => setRefundOpen(true)}
+              className="h-10 w-full justify-center text-xs sm:w-auto sm:text-sm"
             >
-              <RotateCcw className="size-4" />
-              <span>Issue Refund</span>
+              <RotateCcw className="size-4 shrink-0" />
+              <span className="truncate">Issue Refund</span>
             </Button>
-            <Button type="button" onClick={() => setRecordOpen(true)}>
-              <Plus className="size-4" />
-              <span>Record Payment</span>
+            <Button
+              type="button"
+              onClick={() => setRecordOpen(true)}
+              className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
+            >
+              <Plus className="size-4 shrink-0" />
+              <span className="truncate">Record Payment</span>
             </Button>
-          </>
+          </div>
         }
       />
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="col-span-2 sm:col-span-1">
+          <StatCard
+            title="Collected (AED)"
+            value={formatAED(summary.totalCollectedAed)}
+            icon={Wallet}
+            accent
+          />
+        </div>
         <StatCard
-          title="Collected (AED)"
-          value={formatAED(summary.totalCollectedAed)}
-          icon={Wallet}
-          accent
-        />
-        <StatCard
-          title="Orders With Balance Due"
+          title="Balance Due"
           value={String(summary.pendingOrdersCount)}
           icon={Clock}
         />

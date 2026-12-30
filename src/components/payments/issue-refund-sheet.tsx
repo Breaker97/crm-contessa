@@ -106,7 +106,7 @@ export function IssueRefundSheet({
       <SheetContent side="bottom" className="md:max-w-md">
         <SheetHeader className="border-b border-border pb-4">
           <div className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700">
               <RotateCcw className="size-4" />
             </span>
             <div>

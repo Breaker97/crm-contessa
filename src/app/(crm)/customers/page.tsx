@@ -1,3 +1,4 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -24,15 +25,7 @@ async function CustomersContent() {
 
 export default function CustomersPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="space-y-4">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-12 w-full rounded-2xl" />
-          <Skeleton className="h-64 w-full rounded-2xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <CustomersContent />
     </Suspense>
   );

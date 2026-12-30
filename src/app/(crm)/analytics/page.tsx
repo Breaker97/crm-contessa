@@ -1,3 +1,4 @@
+import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
@@ -17,19 +18,7 @@ async function AnalyticsContent() {
 
 export default function AnalyticsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="space-y-4">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 rounded-2xl" />
-            ))}
-          </div>
-          <Skeleton className="h-64 w-full rounded-2xl" />
-        </div>
-      }
-    >
+    <Suspense fallback={<ContessaPageSkeleton />}>
       <AnalyticsContent />
     </Suspense>
   );

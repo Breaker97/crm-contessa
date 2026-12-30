@@ -198,23 +198,23 @@ export function AnalyticsWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
           <Button
             type="button"
             variant="outline"
-            className="border-[#D4C3BB] bg-white hover:bg-[#FAF2EE]"
+            className="h-10 w-full justify-center border-[#D4C3BB] bg-white text-xs hover:bg-[#FAF2EE] sm:w-auto sm:text-sm"
             onClick={() => setCustomizeOpen((v) => !v)}
           >
-            <SlidersHorizontal className="size-4" />
-            <span>Customize Report</span>
+            <SlidersHorizontal className="size-4 shrink-0" />
+            <span className="truncate">Customize</span>
           </Button>
           <Button
             type="button"
-            className="bg-[#543825] text-white hover:bg-[#6E4F3A]"
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
             onClick={handleExportCsv}
           >
-            <Download className="size-4" />
-            <span>Export CSV</span>
+            <Download className="size-4 shrink-0" />
+            <span className="truncate">Export CSV</span>
           </Button>
         </div>
       </header>

@@ -134,6 +134,59 @@
   }
 }
 
+@keyframes contessa-logo-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.97);
+    filter: drop-shadow(0 0 0 rgba(181, 146, 96, 0));
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+    filter: drop-shadow(0 4px 14px rgba(181, 146, 96, 0.35));
+  }
+}
+
+@keyframes contessa-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes contessa-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-logo-breathe {
+  animation: contessa-logo-breathe 1.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-progress-sweep {
+  animation: contessa-progress-sweep 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #f3ede6 25%,
+    #fcfaf7 50%,
+    #f3ede6 75%
+  );
+  background-size: 200% 100%;
+  animation: contessa-shimmer 1.15s linear infinite;
+}
+
 .animate-float-slow {
   animation: contessa-float-slow 8s ease-in-out infinite;
 }

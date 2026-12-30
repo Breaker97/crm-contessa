@@ -317,27 +317,31 @@ export function ReturnsWorkspace({
         title="Returns & Exchanges"
         description="Manage garment returns, size exchanges, alterations, and cancellations."
         actions={
-          <Button type="button" onClick={() => setSheetOpen(true)}>
-            <Plus className="size-4" />
+          <Button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="h-10 w-full justify-center bg-[#543825] text-xs text-white hover:bg-[#6E4F3A] sm:w-auto sm:text-sm"
+          >
+            <Plus className="size-4 shrink-0" />
             <span>New Return / Exchange</span>
           </Button>
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <StatCard
-          title="Open Returns"
+          title="Returns"
           value={String(summary.openReturns)}
           icon={RotateCcw}
         />
         <StatCard
-          title="Open Exchanges"
+          title="Exchanges"
           value={String(summary.openExchanges)}
           icon={Repeat}
           accent
         />
         <StatCard
-          title="Cancellations"
+          title="Cancelled"
           value={String(summary.totalCancellations)}
           icon={XCircle}
         />

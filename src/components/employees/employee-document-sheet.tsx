@@ -411,18 +411,18 @@ export function EmployeeDocumentSheet({
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="bottom" className="md:max-w-md">
-        <SheetHeader className="border-b border-border pb-4">
-          <div className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-brand-gold-deep">
+        <SheetHeader className="border-b border-border pb-3.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-brand-gold-deep">
               <Shield className="size-4" />
             </span>
-            <div>
-              <SheetTitle>
+            <div className="min-w-0">
+              <SheetTitle className="text-base sm:text-lg leading-tight">
                 {replaceTarget
                   ? `Replace ${replaceTarget.title}`
                   : "Upload Document"}
               </SheetTitle>
-              <SheetDescription>
+              <SheetDescription className="text-xs sm:text-sm mt-0.5">
                 Attach passport, Emirates ID, visa, contract, or photo.
               </SheetDescription>
             </div>
@@ -465,7 +465,7 @@ export function EmployeeDocumentSheet({
               </Select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="doc-title">Title *</Label>
                 <Select
@@ -523,7 +523,7 @@ export function EmployeeDocumentSheet({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="doc-iss">Issue Date</Label>
                 <DateInput
@@ -544,8 +544,11 @@ export function EmployeeDocumentSheet({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="doc-file">
-                  File (PDF, JPG, PNG, WebP · max 10 MB) *
+                <Label htmlFor="doc-file" className="text-xs sm:text-sm">
+                  <span className="sm:hidden">File (max 10 MB) *</span>
+                  <span className="hidden sm:inline">
+                    File (PDF, JPG, PNG, WebP · max 10 MB) *
+                  </span>
                 </Label>
                 <Button
                   type="button"
@@ -553,10 +556,11 @@ export function EmployeeDocumentSheet({
                   variant="outline"
                   onClick={handlePasteClick}
                   disabled={uploading}
-                  className="h-7 px-2.5 text-[11px]"
+                  className="h-7 shrink-0 px-2.5 text-[11px]"
                 >
                   <ClipboardPaste className="size-3" />
-                  <span>Paste (Ctrl+V)</span>
+                  <span className="sm:hidden">Paste</span>
+                  <span className="hidden sm:inline">Paste (Ctrl+V)</span>
                 </Button>
               </div>
 
@@ -652,7 +656,10 @@ export function EmployeeDocumentSheet({
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-foreground">
-                      Click to browse, drag &amp; drop, or press Ctrl+V to paste
+                      <span className="sm:hidden">Tap to upload a photo or PDF</span>
+                      <span className="hidden sm:inline">
+                        Click to browse, drag &amp; drop, or press Ctrl+V to paste
+                      </span>
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       PDF, JPG, PNG, WebP up to 10 MB
