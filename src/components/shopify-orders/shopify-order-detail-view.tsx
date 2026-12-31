@@ -37,6 +37,10 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/crm/status-badge";
 import { TailorOrderDialog } from "@/components/orders/tailor-order-dialog";
+import {
+  InternationalOrderBadge,
+  isInternationalCountry,
+} from "@/components/shopify-orders/international-badge";
 
 const LABEL_PRESETS = ["Top Urgent", "VIP", "Bridal", "Alteration", "Gift"];
 
@@ -85,17 +89,16 @@ function buildTailorNotes(order: ShopifyOrderDTO): string {
   if (order.note?.trim()) parts.push(order.note.trim());
   for (const attr of order.noteAttributes) {
     if (!isTrackingAttr(attr.name)) {
-      parts.push(`${attr.name}: ${attr.value}`);
-    }
-  }
-  const seenProps = new Set<string>();
-  for (const li of order.lineItems) {
-    for (const p of li.properties) {
-      if (isTrackingAttr(p.name)) continue;
-      const line = `${p.name}: ${p.value}`;
-      if (!seenProps.has(line)) {
-        seenProps.add(line);
-        parts.push(line);
+      const cleanedKey = attr.name.trim().toLowerCase();
+      if (
+        cleanedKey === "notes_&_suggestions" ||
+        cleanedKey === "notes & suggestions" ||
+        cleanedKey === "note" ||
+        cleanedKey === "notes"
+      ) {
+        parts.push(attr.value);
+      } else {
+        parts.push(`${attr.name}: ${attr.value}`);
       }
     }
   }
@@ -252,6 +255,9 @@ export function ShopifyOrderDetailView({
                   {order.customLabel}
                 </Badge>
               )}
+              <InternationalOrderBadge
+                country={order.shippingAddress?.country}
+              />
             </div>
             {countdown && (
               <p
@@ -564,6 +570,11 @@ export function ShopifyOrderDetailView({
         orderedAt={order.orderedAt}
         expectedDeliveryDate={order.expectedDeliveryDate}
         isUrgent={urgentActive}
+        internationalCountry={
+          isInternationalCountry(order.shippingAddress?.country)
+            ? order.shippingAddress?.country?.trim() || null
+            : null
+        }
         customLabel={order.customLabel || order.tags}
         tailoringNotes={buildTailorNotes(order)}
         items={order.lineItems.map((li) => ({

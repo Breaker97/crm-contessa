@@ -31,6 +31,7 @@ import {
 } from "@/components/crm/responsive-data-view";
 import { StatusBadge } from "@/components/crm/status-badge";
 import { isFeeLineItem } from "@/lib/export-tailor-order";
+import { InternationalOrderBadge } from "@/components/shopify-orders/international-badge";
 
 interface ShopifyOrdersWorkspaceProps {
   initialItems: ShopifyOrderDTO[];
@@ -195,6 +196,7 @@ export function ShopifyOrdersWorkspace({
                   {o.customLabel}
                 </span>
               )}
+              <InternationalOrderBadge country={o.shippingAddress?.country} />
             </div>
             <p className="text-[11px] text-muted-foreground">
               {formatDubaiDate(o.orderedAt)}
@@ -481,6 +483,9 @@ export function ShopifyOrdersWorkspace({
                               {o.customLabel || "Top Urgent"}
                             </span>
                           )}
+                          <InternationalOrderBadge
+                            country={o.shippingAddress?.country}
+                          />
                         </div>
                         <p className="mt-0.5 text-sm font-semibold text-foreground truncate">
                           {o.customerName}

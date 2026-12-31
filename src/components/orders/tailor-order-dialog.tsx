@@ -80,7 +80,10 @@ function extractMeasurementsAndNotes(
   }
 
   for (const rawLine of (rawNotes ?? "").split(/\r?\n/)) {
-    const line = rawLine.trim();
+    const line = rawLine
+      .trim()
+      .replace(/^notes[_\s&]*suggestions\s*:\s*/i, "")
+      .replace(/^order\s*notes?\s*:\s*/i, "");
     if (!line) continue;
     const match = line.match(/^([a-zA-Z\s]+?)\s*[:=]\s*(.+)$/);
     if (match && applyPair(match[1], match[2])) {
@@ -107,6 +110,7 @@ interface TailorOrderDialogProps {
   orderedAt: string;
   expectedDeliveryDate?: string | null;
   isUrgent: boolean;
+  internationalCountry?: string | null;
   customLabel: string | null;
   tailoringNotes: string | null;
   items: OrderItemSource[];
@@ -173,6 +177,7 @@ export function TailorOrderDialog({
   orderedAt,
   expectedDeliveryDate,
   isUrgent,
+  internationalCountry,
   customLabel,
   tailoringNotes,
   items,
@@ -234,6 +239,7 @@ export function TailorOrderDialog({
       orderedAt,
       expectedDeliveryDate,
       isUrgent: showUrgent,
+      internationalCountry: internationalCountry || null,
       items: draftItems,
     });
     if (!ok) {
@@ -428,6 +434,14 @@ export function TailorOrderDialog({
                   {it.shoulder.trim() && <p>Shoulder : {it.shoulder.trim()}</p>}
                   {it.length.trim() && <p>Length : {it.length.trim()}</p>}
                 </div>
+
+                {internationalCountry && (
+                  <div>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#7a5d10]/30 bg-gradient-to-r from-[#8c6d17] via-[#c8a96e] to-[#7a5d10] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      ✈ International · {internationalCountry}
+                    </span>
+                  </div>
+                )}
 
                 {it.customText
                   .split(/\r?\n/)

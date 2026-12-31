@@ -18,6 +18,7 @@ export interface TailorOrderPrintData {
   orderedAt: string;
   expectedDeliveryDate?: string | null;
   isUrgent: boolean;
+  internationalCountry?: string | null;
   items: TailorOrderSheetItem[];
 }
 
@@ -159,6 +160,10 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
              </div>`
           : "";
 
+      const intlHtml = data.internationalCountry
+        ? `<div class="intl-badge">✈ INTERNATIONAL · ${escapeHtml(data.internationalCountry.toUpperCase())}</div>`
+        : "";
+
       const imageHtml = item.imageUrl
         ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title)}" class="garment-photo" />`
         : `<div class="no-photo">No Product Photo</div>`;
@@ -170,6 +175,7 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
           <div class="spec-box">
             ${linesHtml}
           </div>
+          ${intlHtml}
           ${notesHtml}
           ${urgentStampHtml}
           ${deadlineHtml}
@@ -260,6 +266,23 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       letter-spacing: -0.01em;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+    .intl-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1.5px solid #7a5d10;
+      background: linear-gradient(90deg, #8c6d17, #c8a96e, #7a5d10);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      box-shadow: 0 2px 8px rgba(140, 109, 23, 0.28);
+      white-space: nowrap;
     }
     .urgent-stamp {
       margin-left: 10px;

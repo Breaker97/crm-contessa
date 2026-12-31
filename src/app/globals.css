@@ -199,10 +199,50 @@
   animation: contessa-pulse-soft 10s ease-in-out infinite;
 }
 
+@keyframes intl-badge-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes intl-badge-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(181, 146, 96, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(181, 146, 96, 0.14);
+  }
+}
+
+.animate-intl-glow {
+  animation: intl-badge-glow 2.4s ease-in-out infinite;
+}
+
+.animate-intl-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  animation: intl-badge-shimmer 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-float-reverse,
-  .animate-pulse-soft {
+  .animate-pulse-soft,
+  .animate-intl-glow,
+  .animate-intl-shimmer::after {
     animation: none;
   }
 }
