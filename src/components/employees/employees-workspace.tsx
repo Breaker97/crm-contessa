@@ -31,6 +31,7 @@ import {
   type ColumnDef,
 } from "@/components/crm/responsive-data-view";
 import { EmployeeFormSheet } from "@/components/employees/employee-form-sheet";
+import { BulkPayrollDialog } from "@/components/employees/bulk-payroll-dialog";
 
 export interface EmployeeListItem {
   id: string;
@@ -129,6 +130,7 @@ export function EmployeesWorkspace({
     Math.max(1, Math.ceil(initialTotal / 20))
   );
   const [addOpen, setAddOpen] = React.useState(false);
+  const [bulkPayrollOpen, setBulkPayrollOpen] = React.useState(false);
   const [showSalaries, setShowSalaries] = React.useState(false);
   const [hoveredPhoto, setHoveredPhoto] = React.useState<{
     src: string;
@@ -329,55 +331,55 @@ export function EmployeesWorkspace({
     },
     {
       key: "salary",
-      header: "Monthly Salary",
+      header: (
+        <span className="inline-flex items-center justify-end gap-1.5">
+          <span>Monthly Salary</span>
+          <button
+            type="button"
+            onClick={() => setShowSalaries((v) => !v)}
+            aria-label={showSalaries ? "Hide salaries" : "Show salaries"}
+            title={showSalaries ? "Hide salaries" : "Show salaries"}
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-[#D4C3BB]/80 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
+          >
+            {showSalaries ? (
+              <EyeOff className="size-3.5" />
+            ) : (
+              <Eye className="size-3.5" />
+            )}
+          </button>
+        </span>
+      ),
       className: "text-right",
       cell: (e) => {
         const stopped =
           e.employmentStatus === "RESIGNED" ||
           e.employmentStatus === "TERMINATED";
         return (
-          <div className="flex items-center justify-end gap-2">
-            <div className="text-right space-y-0.5">
-              <p
-                className={
-                  stopped
-                    ? "font-mono text-xs text-muted-foreground"
-                    : "font-mono text-sm font-semibold text-foreground tabular-nums"
-                }
-              >
-                {stopped
-                  ? "Not counted"
-                  : showSalaries
-                    ? formatAED(e.totalMonthlySalary)
-                    : "AED ••••••"}
+          <div className="text-right space-y-0.5">
+            <p
+              className={
+                stopped
+                  ? "font-mono text-xs text-muted-foreground"
+                  : "font-mono text-sm font-semibold text-foreground tabular-nums"
+              }
+            >
+              {stopped
+                ? "Not counted"
+                : showSalaries
+                  ? formatAED(e.totalMonthlySalary)
+                  : "AED ••••••"}
+            </p>
+            {e.previousSalaryBalance > 0 ? (
+              <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
+                Prev. Bal:{" "}
+                {showSalaries
+                  ? formatAED(e.previousSalaryBalance)
+                  : "AED ••••"}
               </p>
-              {e.previousSalaryBalance > 0 ? (
-                <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
-                  Prev. Bal:{" "}
-                  {showSalaries
-                    ? formatAED(e.previousSalaryBalance)
-                    : "AED ••••"}
-                </p>
-              ) : (
-                !stopped && (
-                  <p className="text-[11px] text-muted-foreground">Settled</p>
-                )
-              )}
-            </div>
-            {!stopped && (
-              <button
-                type="button"
-                onClick={() => setShowSalaries((v) => !v)}
-                aria-label={showSalaries ? "Hide salaries" : "Show salaries"}
-                title={showSalaries ? "Hide salaries" : "Show salaries"}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB]/80 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
-              >
-                {showSalaries ? (
-                  <EyeOff className="size-3.5" />
-                ) : (
-                  <Eye className="size-3.5" />
-                )}
-              </button>
+            ) : (
+              !stopped && (
+                <p className="text-[11px] text-muted-foreground">Settled</p>
+              )
             )}
           </div>
         );
@@ -428,6 +430,15 @@ export function EmployeesWorkspace({
         </div>
 
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setBulkPayrollOpen(true)}
+            className="col-span-2 h-10 w-full justify-center border-[#9e7d1e]/40 bg-[#FAF6EB] text-xs font-semibold text-[#6E5310] hover:bg-[#F3E9CE] sm:col-span-1 sm:w-auto sm:text-sm"
+          >
+            <Wallet className="size-4 shrink-0" />
+            <span className="truncate">Run Payroll</span>
+          </Button>
           <Button
             asChild
             variant="outline"
@@ -742,6 +753,16 @@ export function EmployeesWorkspace({
         onOpenChange={setAddOpen}
         onSuccess={() => {
           fetchEmployees({ q: search, st: status, p: 1 });
+          router.refresh();
+        }}
+      />
+
+      <BulkPayrollDialog
+        open={bulkPayrollOpen}
+        onOpenChange={setBulkPayrollOpen}
+        employees={items}
+        onSuccess={() => {
+          fetchEmployees({ q: search, st: status, p: page });
           router.refresh();
         }}
       />

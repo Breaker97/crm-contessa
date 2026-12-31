@@ -11,7 +11,7 @@ import {
 
 export interface ColumnDef<T> {
   key: string;
-  header: string;
+  header: React.ReactNode;
   className?: string;
   cell: (item: T) => React.ReactNode;
 }
