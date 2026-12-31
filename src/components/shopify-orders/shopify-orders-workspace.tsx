@@ -126,7 +126,7 @@ export function ShopifyOrdersWorkspace({
           title: "Shopify Sync Failed",
           description:
             data.error ??
-            "Make sure `read_orders` and Protected Customer Data are approved in Shopify.",
+            `Sync stopped (HTTP ${res.status}). Please try again.`,
         });
         return;
       }

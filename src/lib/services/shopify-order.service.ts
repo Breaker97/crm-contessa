@@ -159,7 +159,14 @@ function isOrderFulfilled(raw: ShopifyRawOrder): boolean {
 
 export async function upsertShopifyOrderFromPayload(
   raw: ShopifyRawOrder,
-  options?: { allowNewFulfilled?: boolean }
+  options?: {
+    allowNewFulfilled?: boolean;
+    preloadedImageMap?: Map<string, string>;
+    preloadedShopifyImages?: {
+      byVariantId: Map<string, string>;
+      byProductId: Map<string, string>;
+    };
+  }
 ) {
   const shopifyOrderId = String(raw.id);
   const existing = await db.shopifyOrder.findUnique({
@@ -185,10 +192,13 @@ export async function upsertShopifyOrderFromPayload(
   const productIds = (raw.line_items ?? [])
     .map((li) => (li.product_id ? String(li.product_id) : ""))
     .filter(Boolean);
-  const [imageMap, shopifyImgMaps] = await Promise.all([
-    resolveProductImagesByShopifyIds(productIds),
-    fetchShopifyVariantImageMap(productIds),
-  ]);
+  const [imageMap, shopifyImgMaps] =
+    options?.preloadedImageMap && options?.preloadedShopifyImages
+      ? [options.preloadedImageMap, options.preloadedShopifyImages]
+      : await Promise.all([
+          resolveProductImagesByShopifyIds(productIds),
+          fetchShopifyVariantImageMap(productIds),
+        ]);
 
   const lineItems: NormalizedShopifyLineItem[] = (raw.line_items ?? []).map(
     (li) => {
@@ -336,9 +346,27 @@ export async function syncShopifyOrders() {
   let movedToFulfilled = 0;
   let deletedCancelled = 0;
 
+  // Batch-fetch ALL product/variant images once instead of per order (prevents Amplify 504 timeout!)
+  const allProductIds = Array.from(
+    new Set(
+      unfulfilledRaw.flatMap((raw) =>
+        (raw.line_items ?? [])
+          .map((li) => (li.product_id ? String(li.product_id) : ""))
+          .filter(Boolean)
+      )
+    )
+  );
+  const [preloadedImageMap, preloadedShopifyImages] = await Promise.all([
+    resolveProductImagesByShopifyIds(allProductIds),
+    fetchShopifyVariantImageMap(allProductIds),
+  ]);
+
   for (const raw of unfulfilledRaw) {
     seenIds.add(String(raw.id));
-    const result = await upsertShopifyOrderFromPayload(raw);
+    const result = await upsertShopifyOrderFromPayload(raw, {
+      preloadedImageMap,
+      preloadedShopifyImages,
+    });
     if (result.action === "created") created++;
     else if (result.action === "updated") updated++;
     else if (result.action === "deleted_cancelled") deletedCancelled++;
