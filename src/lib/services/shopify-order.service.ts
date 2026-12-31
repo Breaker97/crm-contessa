@@ -161,6 +161,12 @@ export async function upsertShopifyOrderFromPayload(
   raw: ShopifyRawOrder,
   options?: {
     allowNewFulfilled?: boolean;
+    preloadedExisting?: {
+      id: string;
+      status: "UNFULFILLED" | "FULFILLED";
+      fulfilledAt: Date | null;
+      importedAsUnfulfilled: boolean;
+    } | null;
     preloadedImageMap?: Map<string, string>;
     preloadedShopifyImages?: {
       byVariantId: Map<string, string>;
@@ -169,10 +175,18 @@ export async function upsertShopifyOrderFromPayload(
   }
 ) {
   const shopifyOrderId = String(raw.id);
-  const existing = await db.shopifyOrder.findUnique({
-    where: { shopifyOrderId },
-    select: { id: true, status: true, fulfilledAt: true, importedAsUnfulfilled: true },
-  });
+  const existing =
+    options && "preloadedExisting" in options
+      ? options.preloadedExisting
+      : await db.shopifyOrder.findUnique({
+          where: { shopifyOrderId },
+          select: {
+            id: true,
+            status: true,
+            fulfilledAt: true,
+            importedAsUnfulfilled: true,
+          },
+        });
 
   // If cancelled on Shopify, remove from queue so only active/fulfilled-from-queue orders stay
   if (raw.cancelled_at) {
@@ -346,7 +360,7 @@ export async function syncShopifyOrders() {
   let movedToFulfilled = 0;
   let deletedCancelled = 0;
 
-  // Batch-fetch ALL product/variant images once instead of per order (prevents Amplify 504 timeout!)
+  // Batch-fetch ALL product/variant images AND existing DB rows once (prevents Amplify 504 timeout!)
   const allProductIds = Array.from(
     new Set(
       unfulfilledRaw.flatMap((raw) =>
@@ -356,42 +370,74 @@ export async function syncShopifyOrders() {
       )
     )
   );
-  const [preloadedImageMap, preloadedShopifyImages] = await Promise.all([
-    resolveProductImagesByShopifyIds(allProductIds),
-    fetchShopifyVariantImageMap(allProductIds),
-  ]);
+  const [preloadedImageMap, preloadedShopifyImages, allExistingRows] =
+    await Promise.all([
+      resolveProductImagesByShopifyIds(allProductIds),
+      fetchShopifyVariantImageMap(allProductIds),
+      db.shopifyOrder.findMany({
+        select: {
+          id: true,
+          shopifyOrderId: true,
+          status: true,
+          fulfilledAt: true,
+          importedAsUnfulfilled: true,
+        },
+      }),
+    ]);
 
-  for (const raw of unfulfilledRaw) {
-    seenIds.add(String(raw.id));
-    const result = await upsertShopifyOrderFromPayload(raw, {
-      preloadedImageMap,
-      preloadedShopifyImages,
-    });
-    if (result.action === "created") created++;
-    else if (result.action === "updated") updated++;
-    else if (result.action === "deleted_cancelled") deletedCancelled++;
+  const existingByShopifyId = new Map(
+    allExistingRows.map((row) => [row.shopifyOrderId, row])
+  );
+
+  // Upsert orders in parallel chunks of 8 (~10x faster on Amplify)
+  const BATCH_SIZE = 8;
+  for (let i = 0; i < unfulfilledRaw.length; i += BATCH_SIZE) {
+    const batch = unfulfilledRaw.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map((raw) => {
+        const sid = String(raw.id);
+        seenIds.add(sid);
+        return upsertShopifyOrderFromPayload(raw, {
+          preloadedExisting: existingByShopifyId.get(sid) ?? null,
+          preloadedImageMap,
+          preloadedShopifyImages,
+        });
+      })
+    );
+    for (const result of results) {
+      if (result.action === "created") created++;
+      else if (result.action === "updated") updated++;
+      else if (result.action === "deleted_cancelled") deletedCancelled++;
+    }
   }
 
-  // Check existing UNFULFILLED rows that disappeared from Shopify's unfulfilled list
-  const existingUnfulfilled = await db.shopifyOrder.findMany({
-    where: { status: "UNFULFILLED" },
-    select: { id: true, shopifyOrderId: true },
-  });
+  // Check existing UNFULFILLED rows that disappeared from Shopify's unfulfilled list (in parallel batches of 5)
+  const existingUnfulfilled = allExistingRows.filter(
+    (row) => row.status === "UNFULFILLED" && !seenIds.has(row.shopifyOrderId)
+  );
 
-  for (const row of existingUnfulfilled) {
-    if (seenIds.has(row.shopifyOrderId)) continue;
-    try {
-      const latest = await fetchShopifyOrderById(row.shopifyOrderId);
-      if (!latest || latest.cancelled_at) {
-        await db.shopifyOrder.delete({ where: { id: row.id } });
-        deletedCancelled++;
-      } else if (isOrderFulfilled(latest)) {
-        await upsertShopifyOrderFromPayload(latest);
-        movedToFulfilled++;
-      }
-    } catch {
-      // Skip individual lookup failure safely
-    }
+  for (let i = 0; i < existingUnfulfilled.length; i += 5) {
+    const batch = existingUnfulfilled.slice(i, i + 5);
+    await Promise.all(
+      batch.map(async (row) => {
+        try {
+          const latest = await fetchShopifyOrderById(row.shopifyOrderId);
+          if (!latest || latest.cancelled_at) {
+            await db.shopifyOrder.delete({ where: { id: row.id } });
+            deletedCancelled++;
+          } else if (isOrderFulfilled(latest)) {
+            await upsertShopifyOrderFromPayload(latest, {
+              preloadedExisting: row,
+              preloadedImageMap,
+              preloadedShopifyImages,
+            });
+            movedToFulfilled++;
+          }
+        } catch {
+          // Skip individual lookup failure safely
+        }
+      })
+    );
   }
 
   const prunedExpired = await pruneExpiredFulfilledShopifyOrders();
