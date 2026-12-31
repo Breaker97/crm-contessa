@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  EyeOff,
   Flame,
   RefreshCw,
   Search,
@@ -74,6 +75,7 @@ export function ShopifyOrdersWorkspace({
   const [urgentOnly, setUrgentOnly] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [syncing, setSyncing] = React.useState(false);
+  const [showVolume, setShowVolume] = React.useState(false);
 
   const fetchOrders = React.useCallback(
     async (
@@ -347,10 +349,25 @@ export function ShopifyOrdersWorkspace({
           <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
             <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
               <span className="truncate">Page Volume</span>
-              <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#543825]" />
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowVolume((v) => !v)}
+                  aria-label={showVolume ? "Hide page volume" : "Show page volume"}
+                  title={showVolume ? "Hide amount" : "Show amount"}
+                  className="inline-flex size-6 items-center justify-center rounded-md border border-[#D4C3BB]/70 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
+                >
+                  {showVolume ? (
+                    <EyeOff className="size-3.5" />
+                  ) : (
+                    <Eye className="size-3.5" />
+                  )}
+                </button>
+                <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#543825]" />
+              </div>
             </div>
             <p className="font-mono text-[15px] sm:text-xl lg:text-2xl font-bold tabular-nums text-foreground truncate">
-              {formatAED(listVolume)}
+              {showVolume ? formatAED(listVolume) : "AED ••••••"}
             </p>
             <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {items.length} order{items.length === 1 ? "" : "s"} · max 50/page
