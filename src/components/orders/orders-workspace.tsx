@@ -359,8 +359,8 @@ export function OrdersWorkspace({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Orders"
-        description={`${total} order${total === 1 ? "" : "s"} · Contessa Collection`}
+        title="Manual Orders"
+        description={`${total} manual order${total === 1 ? "" : "s"} · Contessa Collection`}
         actions={
           <Button
             type="button"

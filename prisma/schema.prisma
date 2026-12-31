@@ -760,6 +760,10 @@ model ShopifyOrder {
   note                  String?
   noteAttributesJson    Json?
   lineItemsJson         Json
+  isUrgent              Boolean            @default(false)
+  expectedDeliveryDate  DateTime?
+  customLabel           String?
+  internalNotes         String?
   orderedAt             DateTime
   fulfilledAt           DateTime?
   lastSyncedAt          DateTime           @default(now())

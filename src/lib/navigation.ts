@@ -32,10 +32,11 @@ export const MAIN_NAVIGATION: NavItem[] = [
   },
   {
     id: "orders",
-    label: "Orders",
+    label: "Manual Orders",
+    shortLabel: "Manual",
     href: "/orders",
     icon: ShoppingBag,
-    description: "Standalone abaya & dress orders, tailoring, and invoices.",
+    description: "Manually created abaya & dress orders, tailoring, and invoices.",
     group: "core",
   },
   {

@@ -54,9 +54,34 @@ export interface ShopifyOrderDTO {
   note: string | null;
   noteAttributes: { name: string; value: string }[];
   lineItems: NormalizedShopifyLineItem[];
+  isUrgent: boolean;
+  expectedDeliveryDate: string | null;
+  customLabel: string | null;
+  internalNotes: string | null;
   orderedAt: string;
   fulfilledAt: string | null;
   lastSyncedAt: string;
+}
+
+function isTrackingAttribute(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return (
+    n.startsWith("_") ||
+    n.startsWith("utm_") ||
+    n.startsWith("utm ") ||
+    n.startsWith("fb_") ||
+    n.startsWith("fbclid") ||
+    n.startsWith("gclid") ||
+    n.startsWith("ttclid") ||
+    n.startsWith("msclkid") ||
+    n === "referrer" ||
+    n === "landing_site" ||
+    n === "source_name" ||
+    n === "campaign" ||
+    n === "ad_id" ||
+    n === "adset_id" ||
+    n === "campaign_id"
+  );
 }
 
 function parseVariantParts(variantTitle: string | null): {
@@ -188,7 +213,14 @@ export async function upsertShopifyOrderFromPayload(
   );
 
   const noteAttributes = (raw.note_attributes ?? [])
-    .filter((a) => a.name && a.value !== null && a.value !== undefined && String(a.value).trim() !== "")
+    .filter(
+      (a) =>
+        a.name &&
+        !isTrackingAttribute(a.name) &&
+        a.value !== null &&
+        a.value !== undefined &&
+        String(a.value).trim() !== ""
+    )
     .map((a) => ({ name: a.name.trim(), value: String(a.value).trim() }));
 
   const shippingAddress = raw.shipping_address
@@ -364,18 +396,44 @@ export async function handleShopifyOrderWebhook(
 export async function listShopifyOrders(params?: {
   tab?: "unfulfilled" | "fulfilled";
   search?: string;
+  page?: number;
+  pageSize?: number;
 }): Promise<{
   items: ShopifyOrderDTO[];
   counts: { unfulfilled: number; fulfilled: number };
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }> {
   const tab = params?.tab === "fulfilled" ? "fulfilled" : "unfulfilled";
   const search = (params?.search ?? "").trim();
+  const pageSize = Math.min(50, Math.max(1, Number(params?.pageSize ?? 50)));
+  const page = Math.max(1, Number(params?.page ?? 1));
   const cutoff = new Date(Date.now() - RETENTION_MS);
 
   // Opportunistic silent cleanup on load
   pruneExpiredFulfilledShopifyOrders().catch(() => {});
 
-  const [unfulfilledCount, fulfilledCount, rows] = await Promise.all([
+  const listWhere: Prisma.ShopifyOrderWhereInput = {
+    status: tab === "fulfilled" ? "FULFILLED" : "UNFULFILLED",
+    ...(tab === "fulfilled"
+      ? { importedAsUnfulfilled: true, fulfilledAt: { gte: cutoff } }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { orderNumber: { contains: search, mode: "insensitive" } },
+            { customerName: { contains: search, mode: "insensitive" } },
+            { customerPhone: { contains: search, mode: "insensitive" } },
+            { customerEmail: { contains: search, mode: "insensitive" } },
+            { note: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
+  const [unfulfilledCount, fulfilledCount, total, rows] = await Promise.all([
     db.shopifyOrder.count({ where: { status: "UNFULFILLED" } }),
     db.shopifyOrder.count({
       where: {
@@ -384,31 +442,19 @@ export async function listShopifyOrders(params?: {
         fulfilledAt: { gte: cutoff },
       },
     }),
+    db.shopifyOrder.count({ where: listWhere }),
     db.shopifyOrder.findMany({
-      where: {
-        status: tab === "fulfilled" ? "FULFILLED" : "UNFULFILLED",
-        ...(tab === "fulfilled"
-          ? { importedAsUnfulfilled: true, fulfilledAt: { gte: cutoff } }
-          : {}),
-        ...(search
-          ? {
-              OR: [
-                { orderNumber: { contains: search, mode: "insensitive" } },
-                { customerName: { contains: search, mode: "insensitive" } },
-                { customerPhone: { contains: search, mode: "insensitive" } },
-                { customerEmail: { contains: search, mode: "insensitive" } },
-                { note: { contains: search, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-      },
+      where: listWhere,
       orderBy:
         tab === "fulfilled"
           ? { fulfilledAt: "desc" }
           : { orderedAt: "desc" },
-      take: 200,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
     }),
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const items: ShopifyOrderDTO[] = rows.map((r) => ({
     id: r.id,
@@ -430,11 +476,19 @@ export async function listShopifyOrders(params?: {
     shippingAddress: (r.shippingAddressJson as ShopifyOrderDTO["shippingAddress"]) ?? null,
     note: r.note,
     noteAttributes: Array.isArray(r.noteAttributesJson)
-      ? (r.noteAttributesJson as { name: string; value: string }[])
+      ? (r.noteAttributesJson as { name: string; value: string }[]).filter(
+          (a) => a?.name && !isTrackingAttribute(a.name)
+        )
       : [],
     lineItems: Array.isArray(r.lineItemsJson)
       ? (r.lineItemsJson as unknown as NormalizedShopifyLineItem[])
       : [],
+    isUrgent: r.isUrgent,
+    expectedDeliveryDate: r.expectedDeliveryDate
+      ? r.expectedDeliveryDate.toISOString()
+      : null,
+    customLabel: r.customLabel ?? null,
+    internalNotes: r.internalNotes ?? null,
     orderedAt: r.orderedAt.toISOString(),
     fulfilledAt: r.fulfilledAt ? r.fulfilledAt.toISOString() : null,
     lastSyncedAt: r.lastSyncedAt.toISOString(),
@@ -443,5 +497,137 @@ export async function listShopifyOrders(params?: {
   return {
     items,
     counts: { unfulfilled: unfulfilledCount, fulfilled: fulfilledCount },
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
+}
+
+export async function getShopifyOrderById(
+  id: string
+): Promise<ShopifyOrderDTO | null> {
+  const r = await db.shopifyOrder.findUnique({ where: { id } });
+  if (!r) return null;
+  return {
+    id: r.id,
+    shopifyOrderId: r.shopifyOrderId,
+    orderNumber: r.orderNumber,
+    name: r.name,
+    status: r.status,
+    financialStatus: r.financialStatus,
+    fulfillmentStatus: r.fulfillmentStatus,
+    tags: r.tags,
+    currency: r.currency,
+    totalPrice: Number(r.totalPrice),
+    subtotalPrice: Number(r.subtotalPrice),
+    totalShipping: Number(r.totalShipping),
+    totalDiscount: Number(r.totalDiscount),
+    customerName: r.customerName,
+    customerEmail: r.customerEmail,
+    customerPhone: r.customerPhone,
+    shippingAddress:
+      (r.shippingAddressJson as ShopifyOrderDTO["shippingAddress"]) ?? null,
+    note: r.note,
+    noteAttributes: Array.isArray(r.noteAttributesJson)
+      ? (r.noteAttributesJson as { name: string; value: string }[]).filter(
+          (a) => a?.name && !isTrackingAttribute(a.name)
+        )
+      : [],
+    lineItems: Array.isArray(r.lineItemsJson)
+      ? (r.lineItemsJson as unknown as NormalizedShopifyLineItem[])
+      : [],
+    isUrgent: r.isUrgent,
+    expectedDeliveryDate: r.expectedDeliveryDate
+      ? r.expectedDeliveryDate.toISOString()
+      : null,
+    customLabel: r.customLabel ?? null,
+    internalNotes: r.internalNotes ?? null,
+    orderedAt: r.orderedAt.toISOString(),
+    fulfilledAt: r.fulfilledAt ? r.fulfilledAt.toISOString() : null,
+    lastSyncedAt: r.lastSyncedAt.toISOString(),
+  };
+}
+
+export async function updateShopifyOrderMeta(
+  id: string,
+  input: {
+    isUrgent?: boolean;
+    expectedDeliveryDate?: string | null;
+    customLabel?: string | null;
+    internalNotes?: string | null;
+  }
+): Promise<ShopifyOrderDTO> {
+  const updated = await db.shopifyOrder.update({
+    where: { id },
+    data: {
+      ...(typeof input.isUrgent === "boolean"
+        ? { isUrgent: input.isUrgent }
+        : {}),
+      ...(input.expectedDeliveryDate !== undefined
+        ? {
+            expectedDeliveryDate: input.expectedDeliveryDate
+              ? new Date(input.expectedDeliveryDate)
+              : null,
+          }
+        : {}),
+      ...(input.customLabel !== undefined
+        ? { customLabel: input.customLabel?.trim() || null }
+        : {}),
+      ...(input.internalNotes !== undefined
+        ? { internalNotes: input.internalNotes?.trim() || null }
+        : {}),
+    },
+  });
+
+  await recordAuditLog({
+    action: "shopify.order_updated",
+    entity: "ShopifyOrder",
+    entityId: updated.orderNumber,
+    metadata: {
+      isUrgent: updated.isUrgent,
+      expectedDeliveryDate: updated.expectedDeliveryDate?.toISOString() ?? null,
+      customLabel: updated.customLabel,
+    },
+  });
+
+  return {
+    id: updated.id,
+    shopifyOrderId: updated.shopifyOrderId,
+    orderNumber: updated.orderNumber,
+    name: updated.name,
+    status: updated.status,
+    financialStatus: updated.financialStatus,
+    fulfillmentStatus: updated.fulfillmentStatus,
+    tags: updated.tags,
+    currency: updated.currency,
+    totalPrice: Number(updated.totalPrice),
+    subtotalPrice: Number(updated.subtotalPrice),
+    totalShipping: Number(updated.totalShipping),
+    totalDiscount: Number(updated.totalDiscount),
+    customerName: updated.customerName,
+    customerEmail: updated.customerEmail,
+    customerPhone: updated.customerPhone,
+    shippingAddress:
+      (updated.shippingAddressJson as ShopifyOrderDTO["shippingAddress"]) ??
+      null,
+    note: updated.note,
+    noteAttributes: Array.isArray(updated.noteAttributesJson)
+      ? (updated.noteAttributesJson as { name: string; value: string }[]).filter(
+          (a) => a?.name && !isTrackingAttribute(a.name)
+        )
+      : [],
+    lineItems: Array.isArray(updated.lineItemsJson)
+      ? (updated.lineItemsJson as unknown as NormalizedShopifyLineItem[])
+      : [],
+    isUrgent: updated.isUrgent,
+    expectedDeliveryDate: updated.expectedDeliveryDate
+      ? updated.expectedDeliveryDate.toISOString()
+      : null,
+    customLabel: updated.customLabel ?? null,
+    internalNotes: updated.internalNotes ?? null,
+    orderedAt: updated.orderedAt.toISOString(),
+    fulfilledAt: updated.fulfilledAt ? updated.fulfilledAt.toISOString() : null,
+    lastSyncedAt: updated.lastSyncedAt.toISOString(),
   };
 }

@@ -9,28 +9,55 @@ export function ContessaLogoPulse({ compact = false }: { compact?: boolean }) {
           : "flex flex-col items-center justify-center gap-3 py-8"
       }
     >
-      <div className="relative flex items-center justify-center">
+      <div
+        className={
+          compact
+            ? "relative flex size-28 items-center justify-center"
+            : "relative flex size-36 items-center justify-center"
+        }
+      >
+        {/* Outer soft luxury ring */}
         <div
           aria-hidden="true"
-          className={
-            compact
-              ? "absolute size-14 rounded-full bg-[#b59260]/12 animate-ping"
-              : "absolute size-20 rounded-full bg-[#b59260]/12 animate-ping"
-          }
-          style={{ animationDuration: "1.6s" }}
+          className="absolute inset-0 rounded-full border border-[#c8a96e]/25 bg-white/75 shadow-[0_8px_32px_rgba(181,146,96,0.14)] backdrop-blur-sm"
         />
+        {/* Smooth spinning gold arc */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full border-2 border-transparent border-t-[#b59260] border-r-[#d4b882]/70 animate-spin"
+          style={{ animationDuration: "1.35s" }}
+        />
+        {/* Inner gentle counter-rotating shimmer arc */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-2 rounded-full border border-transparent border-b-[#543825]/30 animate-spin"
+          style={{ animationDuration: "2.2s", animationDirection: "reverse" }}
+        />
+        {/* Breathing Contessa logo */}
         <Image
           src="/logo/logo.png"
           alt="Contessa Collection"
-          width={compact ? 116 : 152}
-          height={compact ? 40 : 52}
+          width={compact ? 84 : 108}
+          height={compact ? 30 : 38}
           priority
-          className="relative h-auto w-auto max-h-12 object-contain animate-logo-breathe"
+          className="relative z-10 h-auto w-auto max-h-10 object-contain animate-logo-breathe"
         />
       </div>
 
-      <div className="h-0.5 w-28 overflow-hidden rounded-full bg-[#ece4d9]">
-        <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#b59260]/40 via-[#b59260] to-[#543825] animate-progress-sweep" />
+      {/* Subtle gold pulsing dots */}
+      <div className="flex items-center gap-1.5" aria-hidden="true">
+        <span
+          className="size-1.5 rounded-full bg-[#b59260] animate-bounce"
+          style={{ animationDuration: "0.95s", animationDelay: "0ms" }}
+        />
+        <span
+          className="size-1.5 rounded-full bg-[#c8a96e] animate-bounce"
+          style={{ animationDuration: "0.95s", animationDelay: "160ms" }}
+        />
+        <span
+          className="size-1.5 rounded-full bg-[#543825]/70 animate-bounce"
+          style={{ animationDuration: "0.95s", animationDelay: "320ms" }}
+        />
       </div>
     </div>
   );

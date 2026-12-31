@@ -6,11 +6,13 @@ import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 
 async function ShopifyOrdersContent() {
   await connection();
-  const data = await listShopifyOrders({ tab: "unfulfilled" });
+  const data = await listShopifyOrders({ tab: "unfulfilled", page: 1, pageSize: 50 });
   return (
     <ShopifyOrdersWorkspace
       initialItems={data.items}
       initialCounts={data.counts}
+      initialTotal={data.total}
+      initialTotalPages={data.totalPages}
     />
   );
 }

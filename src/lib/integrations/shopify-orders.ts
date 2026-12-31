@@ -110,7 +110,7 @@ export function verifyShopifyWebhookHmac(
 export async function fetchShopifyUnfulfilledOrders(): Promise<
   ShopifyRawOrder[]
 > {
-  const { accessToken, storeDomain, apiVersion } =
+  let { accessToken, storeDomain, apiVersion } =
     await getShopifyAccessToken();
 
   const orders: ShopifyRawOrder[] = [];
@@ -118,15 +118,30 @@ export async function fetchShopifyUnfulfilledOrders(): Promise<
     `https://${storeDomain}/admin/api/${apiVersion}/orders.json?status=open&fulfillment_status=unfulfilled&limit=250`;
 
   let pageGuard = 0;
+  let retriedToken = false;
   while (url && pageGuard < 20) {
     pageGuard++;
-    const res = await fetch(url, {
+    let res = await fetch(url, {
       headers: {
         "X-Shopify-Access-Token": accessToken,
         Accept: "application/json",
       },
       cache: "no-store",
     });
+
+    if (res.status === 403 && !retriedToken) {
+      retriedToken = true;
+      ({ accessToken, storeDomain, apiVersion } = await getShopifyAccessToken({
+        forceRefresh: true,
+      }));
+      res = await fetch(url, {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      });
+    }
 
     if (!res.ok) {
       const body = await res.text().catch(() => "");

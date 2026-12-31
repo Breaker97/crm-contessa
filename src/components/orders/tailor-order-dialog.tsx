@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Printer, Scissors } from "lucide-react";
 import {
+  isFeeLineItem,
   openPrintableTailorOrder,
   shortenModelName,
   type TailorOrderSheetItem,
@@ -25,6 +26,78 @@ interface OrderItemSource {
   sizeSnapshot: string | null;
   colorSnapshot: string | null;
   quantity: number;
+  properties?: { name: string; value: string }[];
+}
+
+function extractMeasurementsAndNotes(
+  props: { name: string; value: string }[] | undefined,
+  rawNotes: string | null
+) {
+  let sleeve = "";
+  let bust = "";
+  let hip = "";
+  let armhole = "";
+  let shoulder = "";
+  let length = "";
+  const extraLines: string[] = [];
+
+  const applyPair = (keyRaw: string, valRaw: string): boolean => {
+    const k = keyRaw.trim().toLowerCase();
+    const v = valRaw.trim();
+    if (!v) return true;
+    if (k === "length" || k === "abaya length" || k === "len") {
+      if (!length) length = v;
+      return true;
+    }
+    if (k === "sleeve" || k === "sleeve length" || k === "sleeves") {
+      if (!sleeve) sleeve = v;
+      return true;
+    }
+    if (k === "bust" || k === "chest") {
+      if (!bust) bust = v;
+      return true;
+    }
+    if (k === "hip" || k === "hips") {
+      if (!hip) hip = v;
+      return true;
+    }
+    if (k === "armhole" || k === "arm hole" || k === "arm") {
+      if (!armhole) armhole = v;
+      return true;
+    }
+    if (k === "shoulder" || k === "shoulders") {
+      if (!shoulder) shoulder = v;
+      return true;
+    }
+    return false;
+  };
+
+  for (const p of props ?? []) {
+    if (!applyPair(p.name, p.value)) {
+      const line = `${p.name}: ${p.value}`;
+      if (!extraLines.includes(line)) extraLines.push(line);
+    }
+  }
+
+  for (const rawLine of (rawNotes ?? "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const match = line.match(/^([a-zA-Z\s]+?)\s*[:=]\s*(.+)$/);
+    if (match && applyPair(match[1], match[2])) {
+      continue;
+    }
+    if (!extraLines.includes(line)) extraLines.push(line);
+  }
+
+  return {
+    sleeve,
+    bust,
+    hip,
+    armhole,
+    shoulder,
+    length,
+    customText: extraLines.join("\n"),
+  };
 }
 
 interface TailorOrderDialogProps {
@@ -107,17 +180,25 @@ export function TailorOrderDialog({
   const { toast } = useToast();
 
   const buildInitialItems = React.useCallback((): TailorOrderSheetItem[] => {
-    return items.map((it) => ({
-      title: shortenModelName(it.titleSnapshot),
-      imageUrl: it.imageUrl ?? null,
-      color: it.colorSnapshot ?? "",
-      size: it.sizeSnapshot ?? "",
-      quantity: it.quantity,
-      sleeve: "",
-      bust: "",
-      length: "",
-      customText: tailoringNotes ?? "",
-    }));
+    const garmentItems = items.filter((it) => !isFeeLineItem(it.titleSnapshot));
+    const sourceItems = garmentItems.length > 0 ? garmentItems : items;
+    return sourceItems.map((it) => {
+      const parsed = extractMeasurementsAndNotes(it.properties, tailoringNotes);
+      return {
+        title: shortenModelName(it.titleSnapshot),
+        imageUrl: it.imageUrl ?? null,
+        color: it.colorSnapshot ?? "",
+        size: it.sizeSnapshot ?? "",
+        quantity: it.quantity,
+        sleeve: parsed.sleeve,
+        bust: parsed.bust,
+        hip: parsed.hip,
+        armhole: parsed.armhole,
+        shoulder: parsed.shoulder,
+        length: parsed.length,
+        customText: parsed.customText,
+      };
+    });
   }, [items, tailoringNotes]);
 
   const [prevOpen, setPrevOpen] = React.useState(open);
@@ -264,7 +345,7 @@ export function TailorOrderDialog({
                   <Input
                     value={it.sleeve}
                     onChange={(e) => updateItem(idx, { sleeve: e.target.value })}
-                    placeholder="26"
+                    placeholder=""
                     className="h-9 bg-white text-xs"
                   />
                 </div>
@@ -273,7 +354,38 @@ export function TailorOrderDialog({
                   <Input
                     value={it.bust}
                     onChange={(e) => updateItem(idx, { bust: e.target.value })}
-                    placeholder="20"
+                    placeholder=""
+                    className="h-9 bg-white text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Hip</Label>
+                  <Input
+                    value={it.hip}
+                    onChange={(e) => updateItem(idx, { hip: e.target.value })}
+                    placeholder=""
+                    className="h-9 bg-white text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Armhole</Label>
+                  <Input
+                    value={it.armhole}
+                    onChange={(e) =>
+                      updateItem(idx, { armhole: e.target.value })
+                    }
+                    placeholder=""
+                    className="h-9 bg-white text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Shoulder</Label>
+                  <Input
+                    value={it.shoulder}
+                    onChange={(e) =>
+                      updateItem(idx, { shoulder: e.target.value })
+                    }
+                    placeholder=""
                     className="h-9 bg-white text-xs"
                   />
                 </div>
@@ -282,7 +394,7 @@ export function TailorOrderDialog({
                   <Input
                     value={it.length}
                     onChange={(e) => updateItem(idx, { length: e.target.value })}
-                    placeholder="54"
+                    placeholder=""
                     className="h-9 bg-white text-xs"
                   />
                 </div>
@@ -309,29 +421,13 @@ export function TailorOrderDialog({
                   <p>Model : {it.title || "—"}</p>
                   {it.color.trim() && <p>Color : {it.color.trim()}</p>}
                   {it.size.trim() && <p>Size : {it.size.trim()}</p>}
-                  {it.sleeve.trim() && <p>Sleeve {it.sleeve.trim()}</p>}
-                  {it.bust.trim() && <p>Bust {it.bust.trim()}</p>}
-                  {it.length.trim() && <p>Length {it.length.trim()}</p>}
+                  {it.sleeve.trim() && <p>Sleeve : {it.sleeve.trim()}</p>}
+                  {it.bust.trim() && <p>Bust : {it.bust.trim()}</p>}
+                  {it.hip.trim() && <p>Hip : {it.hip.trim()}</p>}
+                  {it.armhole.trim() && <p>Armhole : {it.armhole.trim()}</p>}
+                  {it.shoulder.trim() && <p>Shoulder : {it.shoulder.trim()}</p>}
+                  {it.length.trim() && <p>Length : {it.length.trim()}</p>}
                 </div>
-
-                {showUrgent && (
-                  <div className="pt-1">
-                    <span className="inline-block rotate-[-8deg] rounded border-[3px] border-[#C8102E] bg-white/60 px-3 py-0.5 text-base font-black uppercase tracking-[0.12em] text-[#C8102E] opacity-80">
-                      URGENT
-                    </span>
-                  </div>
-                )}
-
-                {deadline && (
-                  <div className="border-l-4 border-[#C8102E] bg-[#FAF8F5] px-2.5 py-1.5 rounded-r">
-                    <p className="text-[11px] font-extrabold text-[#C8102E]">
-                      Ready Before {deadline.dateText}
-                    </p>
-                    <p className="text-[10px] font-semibold text-[#543825]">
-                      {deadline.statusText} · Customer delivery target
-                    </p>
-                  </div>
-                )}
 
                 {it.customText
                   .split(/\r?\n/)
@@ -350,6 +446,25 @@ export function TailorOrderDialog({
                           <p key={i}>{line}</p>
                         ))}
                     </div>
+                  </div>
+                )}
+
+                {showUrgent && (
+                  <div className="pt-1">
+                    <span className="inline-block rotate-[-8deg] rounded border-[3px] border-[#C8102E] bg-white/60 px-3 py-0.5 text-base font-black uppercase tracking-[0.12em] text-[#C8102E] opacity-80">
+                      URGENT
+                    </span>
+                  </div>
+                )}
+
+                {deadline && (
+                  <div className="border-l-4 border-[#C8102E] bg-[#FAF8F5] px-2.5 py-1.5 rounded-r">
+                    <p className="text-[11px] font-extrabold text-[#C8102E]">
+                      Ready Before {deadline.dateText}
+                    </p>
+                    <p className="text-[10px] font-semibold text-[#543825]">
+                      {deadline.statusText} · Finish before delivery date
+                    </p>
                   </div>
                 )}
               </div>

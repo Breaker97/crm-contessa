@@ -6,6 +6,9 @@ export interface TailorOrderSheetItem {
   quantity: number;
   sleeve: string;
   bust: string;
+  hip: string;
+  armhole: string;
+  shoulder: string;
   length: string;
   customText: string;
 }
@@ -93,11 +96,25 @@ export function shortenModelName(title: string): string {
   return words.length > 3 ? words.slice(0, 3).join(" ") : cleaned;
 }
 
+export function isFeeLineItem(title: string): boolean {
+  const t = title.trim().toLowerCase();
+  return (
+    t === "cash on delivery" ||
+    t.includes("cash on delivery fee") ||
+    t.includes("cod fee") ||
+    t.includes("cod charge") ||
+    t.includes("delivery fee") ||
+    t.includes("shipping fee")
+  );
+}
+
 export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
   const dateText = formatDotDateDubai(data.orderedAt);
   const deadline = getTailorDeadlineInfo(data.expectedDeliveryDate);
+  const printableItems = data.items.filter((it) => !isFeeLineItem(it.title));
+  const finalItems = printableItems.length > 0 ? printableItems : data.items;
 
-  const pagesHtml = data.items
+  const pagesHtml = finalItems
     .map((item, idx) => {
       const lines: string[] = [
         `Date : ${dateText}`,
@@ -106,16 +123,19 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       ];
       if (item.color.trim()) lines.push(`Color : ${item.color.trim()}`);
       if (item.size.trim()) lines.push(`Size : ${item.size.trim()}`);
-      if (item.sleeve.trim()) lines.push(`Sleeve ${item.sleeve.trim()}`);
-      if (item.bust.trim()) lines.push(`Bust ${item.bust.trim()}`);
-      if (item.length.trim()) lines.push(`Length ${item.length.trim()}`);
+      if (item.sleeve.trim()) lines.push(`Sleeve : ${item.sleeve.trim()}`);
+      if (item.bust.trim()) lines.push(`Bust : ${item.bust.trim()}`);
+      if (item.hip.trim()) lines.push(`Hip : ${item.hip.trim()}`);
+      if (item.armhole.trim()) lines.push(`Armhole : ${item.armhole.trim()}`);
+      if (item.shoulder.trim()) lines.push(`Shoulder : ${item.shoulder.trim()}`);
+      if (item.length.trim()) lines.push(`Length : ${item.length.trim()}`);
 
       const extraLines = item.customText
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
 
-      const isLast = idx === data.items.length - 1;
+      const isLast = idx === finalItems.length - 1;
       const linesHtml = lines
         .map((line) => `<div class="spec-line">${escapeHtml(line)}</div>`)
         .join("");
@@ -127,7 +147,7 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       const deadlineHtml = deadline
         ? `<div class="deadline-box">
              <div class="deadline-label">Ready Before ${escapeHtml(deadline.dateText)}</div>
-             <div class="deadline-sub">${escapeHtml(deadline.statusText)} · Customer delivery target</div>
+             <div class="deadline-sub">${escapeHtml(deadline.statusText)} · Finish before delivery date</div>
            </div>`
         : "";
 
@@ -146,13 +166,13 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       return `
       <section class="sheet${isLast ? " last" : ""}">
         ${imageHtml}
-        <div class="spec-box">
-          ${linesHtml}
-        </div>
-        <div class="bottom-left-area">
+        <div class="left-stack">
+          <div class="spec-box">
+            ${linesHtml}
+          </div>
+          ${notesHtml}
           ${urgentStampHtml}
           ${deadlineHtml}
-          ${notesHtml}
         </div>
       </section>`;
     })
@@ -215,12 +235,18 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       font-size: 14px;
       background: #faf8f5;
     }
-    .spec-box {
+    .left-stack {
       position: absolute;
       top: 0;
       left: 0;
-      z-index: 2;
-      max-width: 58%;
+      z-index: 3;
+      max-width: 60%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .spec-box {
       background: #ffffff;
       padding: 10px 14px 12px 12px;
       border-bottom-right-radius: 6px;
@@ -228,26 +254,16 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
     }
     .spec-line {
       color: #C8102E;
-      font-size: 16.5px;
+      font-size: 16px;
       font-weight: 800;
       line-height: 1.28;
       letter-spacing: -0.01em;
       white-space: pre-wrap;
       word-break: break-word;
     }
-    .bottom-left-area {
-      position: absolute;
-      left: 0;
-      bottom: 14px;
-      z-index: 3;
-      max-width: 72%;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 10px;
-    }
     .urgent-stamp {
-      margin-left: 12px;
+      margin-left: 10px;
+      margin-top: 6px;
       transform: rotate(-9deg);
       border: 4px solid #C8102E;
       color: #C8102E;

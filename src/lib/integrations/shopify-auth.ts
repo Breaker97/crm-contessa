@@ -22,7 +22,9 @@ export function normalizeShopifyDomain(raw: string): string {
  * Caches access token in memory and refreshes automatically before expiry.
  * Never exposes credentials or tokens to client components.
  */
-export async function getShopifyAccessToken(): Promise<{
+export async function getShopifyAccessToken(options?: {
+  forceRefresh?: boolean;
+}): Promise<{
   accessToken: string;
   storeDomain: string;
   apiVersion: string;
@@ -40,7 +42,11 @@ export async function getShopifyAccessToken(): Promise<{
 
   // Return cached token if still valid (with 2-minute safety buffer)
   const cached = globalForShopify.shopifyTokenCache;
-  if (cached && cached.expiresAtMs > Date.now() + 120_000) {
+  if (
+    !options?.forceRefresh &&
+    cached &&
+    cached.expiresAtMs > Date.now() + 120_000
+  ) {
     return {
       accessToken: cached.accessToken,
       storeDomain,

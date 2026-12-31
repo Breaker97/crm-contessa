@@ -783,10 +783,10 @@ export function OrderDetailView({ order }: { order: OrderDetailData }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/orders"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-[#543825] transition-colors"
+            className="group inline-flex items-center gap-1.5 rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-1.5 text-xs font-semibold text-[#543825] shadow-2xs transition-all duration-150 hover:border-[#543825]/50 hover:bg-[#F3DBCE] hover:-translate-y-[1px] active:translate-y-0 active:scale-[0.94] active:ring-2 active:ring-[#543825]/20"
           >
-            <ArrowLeft className="size-4" />
-            <span>Back to Orders</span>
+            <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
+            <span>Back to Manual Orders</span>
           </Link>
           <p className="text-xs text-muted-foreground">
             Ordered {formatDubaiDate(order.orderedAt)} at{" "}
