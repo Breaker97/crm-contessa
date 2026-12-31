@@ -9,6 +9,7 @@ declare global {
     pdfjsLib?: {
       GlobalWorkerOptions: { workerSrc: string };
       getDocument: (src: string | { url: string }) => {
+        destroy?: () => Promise<void> | void;
         promise: Promise<{
           numPages: number;
           getPage: (num: number) => Promise<{
@@ -41,23 +42,38 @@ function loadPdfJs(): Promise<NonNullable<Window["pdfjsLib"]>> {
   if (pdfJsPromise) return pdfJsPromise;
 
   pdfJsPromise = new Promise((resolve, reject) => {
+    let scriptEl: HTMLScriptElement | null = null;
+    const fail = (err: Error) => {
+      pdfJsPromise = null;
+      if (scriptEl && scriptEl.parentNode) {
+        scriptEl.parentNode.removeChild(scriptEl);
+      }
+      reject(err);
+    };
+
     const existing = document.querySelector<HTMLScriptElement>(
       `script[src="${PDFJS_CDN}"]`
     );
     if (existing) {
+      scriptEl = existing;
       existing.addEventListener("load", () => {
         if (window.pdfjsLib) {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
           resolve(window.pdfjsLib);
         } else {
-          reject(new Error("pdfjsLib unavailable"));
+          fail(new Error("pdfjsLib unavailable"));
         }
-      });
-      existing.addEventListener("error", () => reject(new Error("Failed to load PDF viewer")));
+      }, { once: true });
+      existing.addEventListener(
+        "error",
+        () => fail(new Error("Failed to load PDF viewer")),
+        { once: true }
+      );
       return;
     }
 
     const script = document.createElement("script");
+    scriptEl = script;
     script.src = PDFJS_CDN;
     script.async = true;
     script.onload = () => {
@@ -65,10 +81,10 @@ function loadPdfJs(): Promise<NonNullable<Window["pdfjsLib"]>> {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_CDN;
         resolve(window.pdfjsLib);
       } else {
-        reject(new Error("pdfjsLib unavailable"));
+        fail(new Error("pdfjsLib unavailable"));
       }
     };
-    script.onerror = () => reject(new Error("Failed to load PDF viewer"));
+    script.onerror = () => fail(new Error("Failed to load PDF viewer"));
     document.head.appendChild(script);
   });
 
@@ -96,13 +112,16 @@ export function MobilePdfPreview({
 
   React.useEffect(() => {
     let cancelled = false;
+    let loadingTask: { destroy?: () => Promise<void> | void } | null = null;
 
     async function renderPdf() {
       setStatus("loading");
       try {
         const pdfjs = await loadPdfJs();
         if (cancelled) return;
-        const pdf = await pdfjs.getDocument(url).promise;
+        const task = pdfjs.getDocument(url);
+        loadingTask = task;
+        const pdf = await task.promise;
         if (cancelled) return;
 
         setPageCount(pdf.numPages);
@@ -142,6 +161,10 @@ export function MobilePdfPreview({
 
         setStatus("ready");
       } catch {
+        if (loadingTask?.destroy) {
+          Promise.resolve(loadingTask.destroy()).catch(() => {});
+          loadingTask = null;
+        }
         if (!cancelled) setStatus("error");
       }
     }
@@ -149,6 +172,10 @@ export function MobilePdfPreview({
     renderPdf();
     return () => {
       cancelled = true;
+      if (loadingTask?.destroy) {
+        Promise.resolve(loadingTask.destroy()).catch(() => {});
+        loadingTask = null;
+      }
     };
   }, [url, mode]);
 

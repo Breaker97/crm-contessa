@@ -140,6 +140,15 @@ export function EmployeeDetailView({
   const [previewDoc, setPreviewDoc] = React.useState<EmployeeDocItem | null>(
     null
   );
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const currentDocs = employee.documents.filter((d) => d.isCurrent);
   const historicalDocs = employee.documents.filter((d) => !d.isCurrent);
@@ -1011,6 +1020,11 @@ export function EmployeeDetailView({
                               {row.badge.label}
                             </span>
                           )}
+                          {row.rollbackLabel && (
+                            <span className="text-[10px] font-medium text-amber-700">
+                              · {row.rollbackLabel}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="shrink-0 text-right font-mono tabular-nums">
@@ -1032,11 +1046,40 @@ export function EmployeeDetailView({
                         {row.subtext}
                       </p>
                     )}
-                    <div className="flex items-center justify-between border-t border-border/70 pt-1.5 text-[11px]">
-                      <span className="text-muted-foreground">Balance</span>
-                      <span className="font-mono font-bold text-[#543825] tabular-nums">
-                        {formatAED(row.balance)}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-1.5 text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-muted-foreground">Balance</span>
+                        <span className="font-mono font-bold text-[#543825] tabular-nums">
+                          {formatAED(row.balance)}
+                        </span>
+                      </div>
+                      {row.tx && row.canModify && (
+                        <div className="inline-flex items-center gap-0.5">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-7"
+                            title="Edit within 2-day window"
+                            onClick={() => {
+                              setEditTxTarget(row.tx!);
+                              setSalarySheetOpen(true);
+                            }}
+                          >
+                            <Edit3 className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-7 text-destructive hover:bg-rose-50"
+                            title="Delete / rollback within 2-day window"
+                            onClick={() => setDeleteTxTarget(row.tx!)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1227,12 +1270,14 @@ export function EmployeeDetailView({
                         <>
                           {/* Crisp live PDF page-1 canvas preview on mobile */}
                           <div className="h-full w-full sm:hidden">
-                            <MobilePdfPreview
-                              url={doc.previewUrl}
-                              fileName={doc.fileName}
-                              downloadUrl={doc.downloadUrl}
-                              mode="thumbnail"
-                            />
+                            {isMobile && (
+                              <MobilePdfPreview
+                                url={doc.previewUrl}
+                                fileName={doc.fileName}
+                                downloadUrl={doc.downloadUrl}
+                                mode="thumbnail"
+                              />
+                            )}
                           </div>
                           {/* Desktop iframe preview */}
                           <div className="relative hidden h-full w-full bg-white sm:block">
@@ -1517,12 +1562,14 @@ export function EmployeeDetailView({
                   <>
                     {/* Live full-page PDF canvas preview on mobile (identical look to PC) */}
                     <div className="w-full sm:hidden">
-                      <MobilePdfPreview
-                        url={previewDoc.previewUrl}
-                        fileName={previewDoc.fileName}
-                        downloadUrl={previewDoc.downloadUrl}
-                        mode="full"
-                      />
+                      {isMobile && (
+                        <MobilePdfPreview
+                          url={previewDoc.previewUrl}
+                          fileName={previewDoc.fileName}
+                          downloadUrl={previewDoc.downloadUrl}
+                          mode="full"
+                        />
+                      )}
                     </div>
                     {/* Desktop full-width PDF iframe */}
                     <iframe
