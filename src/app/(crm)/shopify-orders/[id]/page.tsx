@@ -5,22 +5,26 @@ import { getShopifyOrderById } from "@/lib/services/shopify-order.service";
 import { ShopifyOrderDetailView } from "@/components/shopify-orders/shopify-order-detail-view";
 import { ContessaPageSkeleton } from "@/components/crm/contessa-loader";
 
-async function ShopifyOrderDetailContent({ id }: { id: string }) {
+async function ShopifyOrderDetailContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   await connection();
+  const { id } = await params;
   const order = await getShopifyOrderById(id);
   if (!order) notFound();
   return <ShopifyOrderDetailView initialOrder={order} />;
 }
 
-export default async function ShopifyOrderDetailPage({
+export default function ShopifyOrderDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
   return (
     <Suspense fallback={<ContessaPageSkeleton />}>
-      <ShopifyOrderDetailContent id={id} />
+      <ShopifyOrderDetailContent params={params} />
     </Suspense>
   );
 }
