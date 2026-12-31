@@ -134,7 +134,7 @@ export function EmployeeFormSheet({
           jobDesignation,
           employmentStatus,
           basicSalary: Number(basicSalary || 0),
-          allowances: Number(allowances || 0),
+          allowances: 0,
           previousSalaryBalance: Number(previousSalaryBalance || 0),
         }),
       });
@@ -276,45 +276,29 @@ export function EmployeeFormSheet({
 
             {/* Salary Breakdown */}
             <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="emp-basic">Basic Salary (AED) *</Label>
-                  <Input
-                    id="emp-basic"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={basicSalary}
-                    onChange={(e) => setBasicSalary(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="emp-allow">Allowances (AED)</Label>
-                  <Input
-                    id="emp-allow"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={allowances}
-                    onChange={(e) => setAllowances(e.target.value)}
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="emp-basic">Basic Salary (AED) *</Label>
+                <Input
+                  id="emp-basic"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  required
+                  value={basicSalary}
+                  onChange={(e) => setBasicSalary(e.target.value)}
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Saved as reference monthly salary rate. Add each month&apos;s
+                  salary manually from the Salary Balance Sheet when payroll is
+                  due.
+                </p>
               </div>
               {isSalaryStopped && (
                 <div className="rounded-lg border border-amber-300/70 bg-amber-50/80 px-3 py-2 text-xs text-amber-900">
-                  Employee is {employmentStatus.toLowerCase()} — monthly salary
-                  is not counted automatically.
+                  Employee is {employmentStatus.toLowerCase()} — salary is
+                  stopped.
                 </div>
               )}
-              <div className="flex items-center justify-between border-t border-border pt-2 text-sm">
-                <span className="font-medium text-muted-foreground">
-                  Total Monthly Salary
-                </span>
-                <span className="font-mono font-semibold text-foreground">
-                  {formatAED(totalSalary)}
-                </span>
-              </div>
               <div className="space-y-1.5 border-t border-border pt-2.5">
                 <Label htmlFor="emp-prev-balance">
                   Previous Salary Balance Fund (AED)

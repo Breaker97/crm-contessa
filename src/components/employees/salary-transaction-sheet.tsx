@@ -31,10 +31,10 @@ const REASONS_BY_TYPE: Record<string, readonly string[]> = {
     "Other",
   ],
   ADDITION: [
+    "Monthly Salary",
     "Previous Salary Balance",
     "Overtime",
     "Bonus",
-    "Allowance Adjustment",
     "Other",
   ],
   PAYMENT: [
@@ -119,6 +119,12 @@ export function SalaryTransactionSheet({
   const [daysMode, setDaysMode] = React.useState<"WORKED" | "OFF">("WORKED");
   const [daysInput, setDaysInput] = React.useState("");
   const [monthDays, setMonthDays] = React.useState("30");
+  const [salaryMonth, setSalaryMonth] = React.useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    return `${y}-${m}`;
+  });
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -168,10 +174,30 @@ export function SalaryTransactionSheet({
     onOpenChange(nextOpen);
   }
 
+  const isMonthlySalaryEntry =
+    transactionType === "ADDITION" && reasonChoice === "Monthly Salary";
+
+  function formatMonthLabel(ym: string): string {
+    const [yStr, mStr] = ym.split("-");
+    const y = Number(yStr);
+    const m = Number(mStr);
+    if (!y || !m) return ym;
+    const d = new Date(Date.UTC(y, m - 1, 1));
+    return d.toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+
   const targetEmployeeId =
     initialTransaction?.employeeId ?? fixedEmployeeId ?? selectedEmployeeId;
   const resolvedReason =
-    reasonChoice === "Other" ? customReason.trim() : reasonChoice;
+    reasonChoice === "Other"
+      ? customReason.trim()
+      : isMonthlySalaryEntry
+        ? `${formatMonthLabel(salaryMonth)} Monthly Salary`
+        : reasonChoice;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -285,13 +311,22 @@ export function SalaryTransactionSheet({
                     | "DEDUCTION"
                     | "ADDITION"
                     | "PAYMENT";
+                  const nextReason = REASONS_BY_TYPE[next][0];
                   setTransactionType(next);
-                  setReasonChoice(REASONS_BY_TYPE[next][0]);
+                  setReasonChoice(nextReason);
                   setCustomReason("");
+                  if (
+                    next === "ADDITION" &&
+                    nextReason === "Monthly Salary" &&
+                    activeMonthlySalary > 0 &&
+                    !isEdit
+                  ) {
+                    setAmount(activeMonthlySalary.toFixed(2));
+                  }
                 }}
               >
+                <option value="ADDITION">Add Monthly Salary / Bonus (+)</option>
                 <option value="DEDUCTION">Salary Deduction (-)</option>
-                <option value="ADDITION">Addition / Bonus (+)</option>
                 <option value="PAYMENT">Salary Paid / Settlement (-)</option>
               </Select>
             </div>
@@ -310,6 +345,38 @@ export function SalaryTransactionSheet({
                 ))}
               </Select>
             </div>
+
+            {isMonthlySalaryEntry && (
+              <div className="rounded-xl border border-[#D4C3BB] bg-[#FAF2EE]/70 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label
+                    htmlFor="bs-salary-month"
+                    className="text-xs font-semibold text-[#543825]"
+                  >
+                    Which Month&apos;s Salary? *
+                  </Label>
+                  {activeMonthlySalary > 0 && (
+                    <span className="font-mono text-[11px] font-semibold text-[#543825]">
+                      Basic: AED {activeMonthlySalary.toFixed(2)}
+                    </span>
+                  )}
+                </div>
+                <Input
+                  id="bs-salary-month"
+                  type="month"
+                  required
+                  value={salaryMonth}
+                  onChange={(e) => setSalaryMonth(e.target.value)}
+                  className="h-10 bg-white"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Will be added as:{" "}
+                  <strong className="text-foreground">
+                    {formatMonthLabel(salaryMonth)} Monthly Salary
+                  </strong>
+                </p>
+              </div>
+            )}
 
             {reasonChoice === "Other" && (
               <div className="space-y-1.5">

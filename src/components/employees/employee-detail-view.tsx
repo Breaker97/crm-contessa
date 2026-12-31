@@ -198,22 +198,6 @@ export function EmployeeDetailView({
       });
     }
 
-    running += employee.balanceSummary.baseSalary;
-    rows.push({
-      id: "opening-base-salary",
-      dateLabel: formatDubaiMonthYear(),
-      title: `${formatDubaiMonthYear()} Monthly Salary`,
-      subtext:
-        employee.employmentStatus === "RESIGNED" ||
-        employee.employmentStatus === "TERMINATED"
-          ? `Excluded (${employee.employmentStatus})`
-          : `Basic ${formatAED(employee.basicSalary)} + Allowances ${formatAED(employee.allowances)}`,
-      badge: { label: "Salary", tone: "gold" },
-      debit: 0,
-      credit: employee.balanceSummary.baseSalary,
-      balance: running,
-    });
-
     const chronological = [...employee.salaryTransactions].sort(
       (a, b) =>
         new Date(a.transactionDate).getTime() -
@@ -363,7 +347,7 @@ export function EmployeeDetailView({
               <div className="space-y-3 flex-1 min-w-0">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                    <h1 className="text-2xl font-semibold uppercase tracking-tight text-foreground">
                       {employee.fullName}
                     </h1>
                     {employee.employeeCode && (
@@ -437,7 +421,7 @@ export function EmployeeDetailView({
                   </div>
 
                   <div className="pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-1 text-xs font-semibold tracking-wide text-[#543825] shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#543825] shadow-2xs">
                       <span className="size-1.5 rounded-full bg-[#b59260]" />
                       <span>{employee.jobDesignation}</span>
                     </span>
@@ -784,8 +768,7 @@ export function EmployeeDetailView({
                   variant="outline"
                   className="shrink-0 text-[10px] sm:text-[11px] font-medium whitespace-nowrap"
                 >
-                  {1 +
-                    (employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
+                  {(employee.balanceSummary.previousBalance > 0 ? 1 : 0) +
                     employee.salaryTransactions.length}{" "}
                   entries
                 </Badge>

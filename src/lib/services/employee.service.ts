@@ -477,7 +477,6 @@ export function computeEmployeeBalanceSummary(
 
   const netBalance = Number(
     (
-      baseSalary +
       previousBalance +
       totalAdditions -
       totalDeductions -

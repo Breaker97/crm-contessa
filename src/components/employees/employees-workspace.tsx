@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Eye,
+  EyeOff,
   Landmark,
   ReceiptText,
   Search,
@@ -128,6 +129,7 @@ export function EmployeesWorkspace({
     Math.max(1, Math.ceil(initialTotal / 20))
   );
   const [addOpen, setAddOpen] = React.useState(false);
+  const [showSalaries, setShowSalaries] = React.useState(false);
   const [hoveredPhoto, setHoveredPhoto] = React.useState<{
     src: string;
     name: string;
@@ -247,7 +249,7 @@ export function EmployeesWorkspace({
           <div className="min-w-0">
             <Link
               href={`/employees/${e.id}`}
-              className="font-semibold text-foreground hover:text-[#543825] transition-colors whitespace-nowrap"
+              className="font-semibold uppercase text-foreground hover:text-[#543825] transition-colors whitespace-nowrap"
             >
               {e.fullName}
             </Link>
@@ -262,7 +264,9 @@ export function EmployeesWorkspace({
       key: "role",
       header: "Designation",
       cell: (e) => (
-        <span className="text-sm text-foreground">{e.jobDesignation}</span>
+        <span className="text-sm uppercase text-foreground">
+          {e.jobDesignation}
+        </span>
       ),
     },
     {
@@ -332,24 +336,48 @@ export function EmployeesWorkspace({
           e.employmentStatus === "RESIGNED" ||
           e.employmentStatus === "TERMINATED";
         return (
-          <div className="text-right space-y-0.5">
-            <p
-              className={
-                stopped
-                  ? "font-mono text-xs text-muted-foreground"
-                  : "font-mono text-sm font-semibold text-foreground tabular-nums"
-              }
-            >
-              {stopped ? "Not counted" : formatAED(e.totalMonthlySalary)}
-            </p>
-            {e.previousSalaryBalance > 0 ? (
-              <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
-                Prev. Bal: {formatAED(e.previousSalaryBalance)}
+          <div className="flex items-center justify-end gap-2">
+            <div className="text-right space-y-0.5">
+              <p
+                className={
+                  stopped
+                    ? "font-mono text-xs text-muted-foreground"
+                    : "font-mono text-sm font-semibold text-foreground tabular-nums"
+                }
+              >
+                {stopped
+                  ? "Not counted"
+                  : showSalaries
+                    ? formatAED(e.totalMonthlySalary)
+                    : "AED ••••••"}
               </p>
-            ) : (
-              !stopped && (
-                <p className="text-[11px] text-muted-foreground">Settled</p>
-              )
+              {e.previousSalaryBalance > 0 ? (
+                <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
+                  Prev. Bal:{" "}
+                  {showSalaries
+                    ? formatAED(e.previousSalaryBalance)
+                    : "AED ••••"}
+                </p>
+              ) : (
+                !stopped && (
+                  <p className="text-[11px] text-muted-foreground">Settled</p>
+                )
+              )}
+            </div>
+            {!stopped && (
+              <button
+                type="button"
+                onClick={() => setShowSalaries((v) => !v)}
+                aria-label={showSalaries ? "Hide salaries" : "Show salaries"}
+                title={showSalaries ? "Hide salaries" : "Show salaries"}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB]/80 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
+              >
+                {showSalaries ? (
+                  <EyeOff className="size-3.5" />
+                ) : (
+                  <Eye className="size-3.5" />
+                )}
+              </button>
             )}
           </div>
         );
@@ -442,10 +470,27 @@ export function EmployeesWorkspace({
           <CardContent className="p-3 sm:p-4 space-y-1 min-w-0">
             <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs text-muted-foreground">
               <span className="truncate">Monthly Salary</span>
-              <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#15803D]" />
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowSalaries((v) => !v)}
+                  aria-label={showSalaries ? "Hide salaries" : "Show salaries"}
+                  title={showSalaries ? "Hide salaries" : "Show salaries"}
+                  className="inline-flex size-6 items-center justify-center rounded-md border border-[#D4C3BB]/80 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
+                >
+                  {showSalaries ? (
+                    <EyeOff className="size-3.5" />
+                  ) : (
+                    <Eye className="size-3.5" />
+                  )}
+                </button>
+                <Wallet className="size-3.5 sm:size-4 shrink-0 text-[#15803D]" />
+              </div>
             </div>
             <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums text-foreground truncate">
-              {formatAED(summary.monthlyPayrollAed)}
+              {showSalaries
+                ? formatAED(summary.monthlyPayrollAed)
+                : "AED ••••••"}
             </p>
             <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               Active payroll
@@ -460,7 +505,7 @@ export function EmployeesWorkspace({
               <ReceiptText className="size-3.5 sm:size-4 shrink-0 text-[#B45309]" />
             </div>
             <p className="font-mono text-[14px] sm:text-xl lg:text-2xl font-semibold tabular-nums text-[#B45309] truncate">
-              {formatAED(stats.totalPrevBal)}
+              {showSalaries ? formatAED(stats.totalPrevBal) : "AED ••••••"}
             </p>
             <p className="truncate text-[10px] sm:text-[11px] text-muted-foreground">
               {stats.prevBalCount} carry-over
@@ -614,7 +659,9 @@ export function EmployeesWorkspace({
                     )}
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-semibold">{e.fullName}</p>
+                        <p className="text-sm font-semibold uppercase">
+                          {e.fullName}
+                        </p>
                         {e.expiringAlerts && e.expiringAlerts.length > 0 && (
                           <span
                             className={cn(
@@ -637,7 +684,7 @@ export function EmployeesWorkspace({
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs uppercase text-muted-foreground">
                         {e.jobDesignation}
                       </p>
                     </div>
@@ -664,11 +711,16 @@ export function EmployeesWorkspace({
                       {e.employmentStatus === "RESIGNED" ||
                       e.employmentStatus === "TERMINATED"
                         ? "Not counted"
-                        : formatAED(e.totalMonthlySalary)}
+                        : showSalaries
+                          ? formatAED(e.totalMonthlySalary)
+                          : "AED ••••••"}
                     </span>
                     {e.previousSalaryBalance > 0 && (
                       <p className="font-mono text-[11px] text-[#B45309]">
-                        Prev. Bal: {formatAED(e.previousSalaryBalance)}
+                        Prev. Bal:{" "}
+                        {showSalaries
+                          ? formatAED(e.previousSalaryBalance)
+                          : "AED ••••"}
                       </p>
                     )}
                   </div>
