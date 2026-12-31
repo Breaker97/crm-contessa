@@ -3,10 +3,7 @@
 import * as React from "react";
 import { UserCheck } from "lucide-react";
 import { formatAED } from "@/lib/utils";
-import {
-  OTHER_NATIONALITIES,
-  TOP_NATIONALITIES,
-} from "@/lib/nationalities";
+import { NationalitySelect } from "@/components/employees/nationality-select";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -88,13 +85,19 @@ export function EmployeeFormSheet({
     initialEmployee?.employmentStatus ?? "ACTIVE"
   );
   const [basicSalary, setBasicSalary] = React.useState(
-    initialEmployee ? String(initialEmployee.basicSalary) : "0"
+    initialEmployee && initialEmployee.basicSalary > 0
+      ? String(initialEmployee.basicSalary)
+      : ""
   );
   const [allowances, setAllowances] = React.useState(
-    initialEmployee ? String(initialEmployee.allowances) : "0"
+    initialEmployee && initialEmployee.allowances > 0
+      ? String(initialEmployee.allowances)
+      : ""
   );
   const [previousSalaryBalance, setPreviousSalaryBalance] = React.useState(
-    initialEmployee ? String(initialEmployee.previousSalaryBalance ?? 0) : "0"
+    initialEmployee && (initialEmployee.previousSalaryBalance ?? 0) > 0
+      ? String(initialEmployee.previousSalaryBalance)
+      : ""
   );
 
   const [saving, setSaving] = React.useState(false);
@@ -206,32 +209,12 @@ export function EmployeeFormSheet({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="emp-nat">Nationality *</Label>
-                <Select
+                <NationalitySelect
                   id="emp-nat"
                   required
                   value={nationality}
-                  onChange={(e) => setNationality(e.target.value)}
-                >
-                  <option value="">Select nationality...</option>
-                  <optgroup label="Top Countries">
-                    {TOP_NATIONALITIES.map((n) => (
-                      <option key={n.code} value={n.name}>
-                        {n.flag} {n.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="All Other Countries (A–Z)">
-                    {OTHER_NATIONALITIES.map((n) => (
-                      <option key={n.code} value={n.name}>
-                        {n.flag} {n.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {nationality &&
-                    ![...TOP_NATIONALITIES, ...OTHER_NATIONALITIES].some(
-                      (n) => n.name.toLowerCase() === nationality.toLowerCase()
-                    ) && <option value={nationality}>{nationality}</option>}
-                </Select>
+                  onChange={setNationality}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="emp-dob">Date of Birth</Label>
@@ -265,30 +248,19 @@ export function EmployeeFormSheet({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-join">Joining Date *</Label>
-                <DateInput
-                  id="emp-join"
-                  required
-                  value={joiningDate}
-                  onChange={setJoiningDate}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="emp-status">Employment Status</Label>
-                <Select
-                  id="emp-status"
-                  value={employmentStatus}
-                  onChange={(e) => setEmploymentStatus(e.target.value)}
-                >
-                  <option value="ACTIVE">Active</option>
-                  <option value="PROBATION">Probation</option>
-                  <option value="ON_LEAVE">On Leave</option>
-                  <option value="RESIGNED">Resigned</option>
-                  <option value="TERMINATED">Terminated</option>
-                </Select>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="emp-status">Employment Status</Label>
+              <Select
+                id="emp-status"
+                value={employmentStatus}
+                onChange={(e) => setEmploymentStatus(e.target.value)}
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="PROBATION">Probation</option>
+                <option value="ON_LEAVE">On Leave</option>
+                <option value="RESIGNED">Resigned</option>
+                <option value="TERMINATED">Terminated</option>
+              </Select>
             </div>
 
             <div className="space-y-1.5">

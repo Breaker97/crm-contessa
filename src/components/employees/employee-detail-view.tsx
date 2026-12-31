@@ -27,7 +27,7 @@ import {
   getDaysUntilDate,
   getSalaryRollbackStatus,
 } from "@/lib/utils";
-import { formatNationalityWithFlag } from "@/lib/nationalities";
+import { NationalityDisplay } from "@/components/employees/nationality-badge";
 import {
   downloadBalanceSheetExcel,
   downloadBalanceSheetPdf,
@@ -436,10 +436,12 @@ export function EmployeeDetailView({
                     )}
                   </div>
 
-                  <p className="text-xs text-muted-foreground">
-                    {employee.jobDesignation} · {formatNationalityWithFlag(employee.nationality)} · Joined{" "}
-                    {formatDubaiDate(employee.joiningDate)}
-                  </p>
+                  <div className="pt-0.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-1 text-xs font-semibold tracking-wide text-[#543825] shadow-2xs">
+                      <span className="size-1.5 rounded-full bg-[#b59260]" />
+                      <span>{employee.jobDesignation}</span>
+                    </span>
+                  </div>
                 </div>
 
                 {/* Quick Info Strip filling the hero card cleanly */}
@@ -591,7 +593,7 @@ export function EmployeeDetailView({
                             Nationality
                           </span>
                           <span className="font-medium text-slate-800">
-                            {formatNationalityWithFlag(employee.nationality)}
+                            {employee.nationality}
                           </span>
                         </div>
                         <div>
@@ -682,7 +684,7 @@ export function EmployeeDetailView({
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Nationality</span>
-              <span className="font-medium">{formatNationalityWithFlag(employee.nationality)}</span>
+              <span className="font-medium"><NationalityDisplay nationality={employee.nationality} /></span>
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Date of Birth</span>

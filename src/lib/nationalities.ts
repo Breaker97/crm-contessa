@@ -91,6 +91,17 @@ const ALIAS_MAP: Record<string, string> = {
   indonesian: "indonesia",
 };
 
+export function getNationalityCode(nationality?: string | null): string | null {
+  if (!nationality) return null;
+  const raw = nationality.trim().toLowerCase();
+  if (!raw) return null;
+  const resolved = ALIAS_MAP[raw] ?? raw;
+  const match = ALL_NATIONALITIES.find(
+    (n) => n.name.toLowerCase() === resolved || n.code.toLowerCase() === raw
+  );
+  return match ? match.code.toLowerCase() : null;
+}
+
 export function getNationalityFlag(nationality?: string | null): string {
   if (!nationality) return "";
   const raw = nationality.trim().toLowerCase();

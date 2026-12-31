@@ -15,7 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn, formatAED, formatDubaiDate } from "@/lib/utils";
-import { formatNationalityWithFlag } from "@/lib/nationalities";
+import { NationalityDisplay } from "@/components/employees/nationality-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -252,7 +252,7 @@ export function EmployeesWorkspace({
               {e.fullName}
             </Link>
             <p className="font-mono text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
-              {e.employeeCode ?? "—"} · {formatNationalityWithFlag(e.nationality)}
+              {e.employeeCode ?? "—"} · <NationalityDisplay nationality={e.nationality} />
             </p>
           </div>
         </div>
