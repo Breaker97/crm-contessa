@@ -27,6 +27,7 @@ import {
   getDaysUntilDate,
   getSalaryRollbackStatus,
 } from "@/lib/utils";
+import { formatNationalityWithFlag } from "@/lib/nationalities";
 import {
   downloadBalanceSheetExcel,
   downloadBalanceSheetPdf,
@@ -436,7 +437,7 @@ export function EmployeeDetailView({
                   </div>
 
                   <p className="text-xs text-muted-foreground">
-                    {employee.jobDesignation} · {employee.nationality} · Joined{" "}
+                    {employee.jobDesignation} · {formatNationalityWithFlag(employee.nationality)} · Joined{" "}
                     {formatDubaiDate(employee.joiningDate)}
                   </p>
                 </div>
@@ -590,7 +591,7 @@ export function EmployeeDetailView({
                             Nationality
                           </span>
                           <span className="font-medium text-slate-800">
-                            {employee.nationality}
+                            {formatNationalityWithFlag(employee.nationality)}
                           </span>
                         </div>
                         <div>
@@ -681,7 +682,7 @@ export function EmployeeDetailView({
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Nationality</span>
-              <span className="font-medium">{employee.nationality}</span>
+              <span className="font-medium">{formatNationalityWithFlag(employee.nationality)}</span>
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Date of Birth</span>

@@ -3,6 +3,10 @@
 import * as React from "react";
 import { UserCheck } from "lucide-react";
 import { formatAED } from "@/lib/utils";
+import {
+  OTHER_NATIONALITIES,
+  TOP_NATIONALITIES,
+} from "@/lib/nationalities";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
@@ -202,13 +206,32 @@ export function EmployeeFormSheet({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="emp-nat">Nationality *</Label>
-                <Input
+                <Select
                   id="emp-nat"
                   required
-                  placeholder="e.g. UAE, India, Philippines"
                   value={nationality}
                   onChange={(e) => setNationality(e.target.value)}
-                />
+                >
+                  <option value="">Select nationality...</option>
+                  <optgroup label="Top Countries">
+                    {TOP_NATIONALITIES.map((n) => (
+                      <option key={n.code} value={n.name}>
+                        {n.flag} {n.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="All Other Countries (A–Z)">
+                    {OTHER_NATIONALITIES.map((n) => (
+                      <option key={n.code} value={n.name}>
+                        {n.flag} {n.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {nationality &&
+                    ![...TOP_NATIONALITIES, ...OTHER_NATIONALITIES].some(
+                      (n) => n.name.toLowerCase() === nationality.toLowerCase()
+                    ) && <option value={nationality}>{nationality}</option>}
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="emp-dob">Date of Birth</Label>
