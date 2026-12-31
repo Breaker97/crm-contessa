@@ -389,8 +389,8 @@ export async function syncShopifyOrders() {
     allExistingRows.map((row) => [row.shopifyOrderId, row])
   );
 
-  // Upsert orders in parallel chunks of 8 (~10x faster on Amplify)
-  const BATCH_SIZE = 8;
+  // Upsert orders in parallel chunks of 4 (matches Supabase pooler connection_limit=5 safely)
+  const BATCH_SIZE = 4;
   for (let i = 0; i < unfulfilledRaw.length; i += BATCH_SIZE) {
     const batch = unfulfilledRaw.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
@@ -411,13 +411,13 @@ export async function syncShopifyOrders() {
     }
   }
 
-  // Check existing UNFULFILLED rows that disappeared from Shopify's unfulfilled list (in parallel batches of 5)
+  // Check existing UNFULFILLED rows that disappeared from Shopify's unfulfilled list (batches of 3)
   const existingUnfulfilled = allExistingRows.filter(
     (row) => row.status === "UNFULFILLED" && !seenIds.has(row.shopifyOrderId)
   );
 
-  for (let i = 0; i < existingUnfulfilled.length; i += 5) {
-    const batch = existingUnfulfilled.slice(i, i + 5);
+  for (let i = 0; i < existingUnfulfilled.length; i += 3) {
+    const batch = existingUnfulfilled.slice(i, i + 3);
     await Promise.all(
       batch.map(async (row) => {
         try {

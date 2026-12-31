@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { syncShopifyOrders } from "@/lib/services/shopify-order.service";
 
+export const maxDuration = 60;
+
 export async function POST() {
   const session = await getAdminSession();
   if (!session) {
