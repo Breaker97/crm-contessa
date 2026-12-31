@@ -16,7 +16,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/avif",
 ]);
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_BYTES = 25 * 1024 * 1024; // 10 MB
 
 export async function POST(
   request: Request,
@@ -70,7 +70,7 @@ export async function POST(
 
       if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_FILE_BYTES) {
         return NextResponse.json(
-          { error: "File size must be 10 MB or smaller." },
+          { error: "File size must be 25 MB or smaller." },
           { status: 400 }
         );
       }
@@ -149,7 +149,7 @@ export async function POST(
 
     if (file.size > MAX_FILE_BYTES) {
       return NextResponse.json(
-        { error: "File size must be 10 MB or smaller." },
+        { error: "File size must be 25 MB or smaller." },
         { status: 400 }
       );
     }

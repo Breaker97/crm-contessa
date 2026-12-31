@@ -14,7 +14,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/avif",
 ]);
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_BYTES = 25 * 1024 * 1024; // 10 MB
 
 const presignSchema = z.object({
   fileName: z.string().trim().min(1).max(255),

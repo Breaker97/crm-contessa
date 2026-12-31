@@ -545,9 +545,9 @@ export function EmployeeDocumentSheet({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="doc-file" className="text-xs sm:text-sm">
-                  <span className="sm:hidden">File (max 10 MB) *</span>
+                  <span className="sm:hidden">File (max 25 MB) *</span>
                   <span className="hidden sm:inline">
-                    File (PDF, JPG, PNG, WebP · max 10 MB) *
+                    File (PDF, JPG, PNG, WebP · max 25 MB) *
                   </span>
                 </Label>
                 <Button
@@ -662,7 +662,7 @@ export function EmployeeDocumentSheet({
                       </span>
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      PDF, JPG, PNG, WebP up to 10 MB
+                      PDF, JPG, PNG, WebP up to 25 MB
                     </p>
                   </div>
                 </div>
