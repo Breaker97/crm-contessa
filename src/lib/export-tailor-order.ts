@@ -189,6 +189,9 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(data.orderNumber.replace(/^#/, "").replace(/^cc[-\s]*/i, "") || data.orderNumber)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     @page {
       size: A5 portrait;
@@ -203,7 +206,7 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       margin: 0;
       padding: 0;
       background: #ffffff;
-      font-family: "Trebuchet MS", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      font-family: "Emirates", "Emirates SM", "Readex Pro", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
       -webkit-font-smoothing: antialiased;
       text-rendering: geometricPrecision;
     }
@@ -246,7 +249,7 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
       top: 0;
       left: 0;
       z-index: 3;
-      max-width: 60%;
+      max-width: 68%;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
@@ -254,15 +257,15 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
     }
     .spec-box {
       background: #ffffff;
-      padding: 10px 14px 12px 12px;
+      padding: 11px 16px 13px 13px;
       border-bottom-right-radius: 6px;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
     }
     .spec-line {
       color: #C8102E;
-      font-size: 16px;
-      font-weight: 800;
-      line-height: 1.28;
+      font-size: 19.5px;
+      font-weight: 700;
+      line-height: 1.24;
       letter-spacing: -0.01em;
       white-space: pre-wrap;
       word-break: break-word;
@@ -270,15 +273,15 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
     .intl-badge {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       margin-left: 8px;
-      padding: 4px 12px;
+      padding: 5px 13px;
       border-radius: 999px;
       border: 1.5px solid #7a5d10;
       background: linear-gradient(90deg, #8c6d17, #c8a96e, #7a5d10);
       color: #ffffff;
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 12.5px;
+      font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       box-shadow: 0 2px 8px rgba(140, 109, 23, 0.28);
@@ -310,38 +313,38 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
     }
     .deadline-label {
       color: #C8102E;
-      font-size: 13.5px;
-      font-weight: 900;
-      letter-spacing: 0.02em;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
       line-height: 1.25;
     }
     .deadline-sub {
       color: #543825;
-      font-size: 10.5px;
-      font-weight: 700;
+      font-size: 11.5px;
+      font-weight: 600;
       line-height: 1.25;
       margin-top: 1px;
     }
     .notes-box {
       background: #ffffff;
-      padding: 8px 14px 10px 12px;
+      padding: 9px 15px 11px 13px;
       border-top-right-radius: 6px;
       border-bottom-right-radius: 6px;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
     }
     .notes-label {
       color: #543825;
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 12px;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
     }
     .notes-line {
       color: #C8102E;
-      font-size: 15.5px;
-      font-weight: 800;
-      line-height: 1.3;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.28;
       white-space: pre-wrap;
       word-break: break-word;
     }
