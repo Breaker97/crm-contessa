@@ -336,7 +336,7 @@ export function EmployeeDetailView({
                 <img
                   src={employee.photoUrl}
                   alt={employee.fullName}
-                  className="h-36 w-32 sm:h-44 sm:w-36 rounded-2xl object-cover border border-[#D4C3BB] shadow-sm shrink-0"
+                  className="h-36 w-32 sm:h-40 sm:w-32 rounded-2xl object-cover object-top border border-[#D4C3BB] shadow-sm shrink-0"
                 />
               ) : (
                 <div className="flex h-36 w-32 sm:h-44 sm:w-36 items-center justify-center rounded-2xl bg-[#F3DBCE] text-3xl font-semibold text-[#53443A] border border-[#D4C3BB] shrink-0">
@@ -1414,13 +1414,38 @@ export function EmployeeDetailView({
             {historicalDocs.map((doc) => (
               <div
                 key={doc.id}
-                className="flex items-center justify-between rounded-xl border border-border/70 bg-secondary/30 px-3.5 py-2.5 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-secondary/30 px-3.5 py-2.5 text-xs"
               >
-                <div>
-                  <span className="font-medium">{doc.title}</span> (
-                  {doc.documentType}) · {doc.fileName}
-                </div>
+                {doc.previewUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDoc(doc)}
+                    className="min-w-0 text-left transition-colors hover:text-brand-gold-deep"
+                  >
+                    <span className="font-medium underline-offset-2 hover:underline">
+                      {doc.title}
+                    </span>{" "}
+                    ({doc.documentType}) · {doc.fileName}
+                  </button>
+                ) : (
+                  <div className="min-w-0">
+                    <span className="font-medium">{doc.title}</span> (
+                    {doc.documentType}) · {doc.fileName}
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
+                  {doc.previewUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1.5 px-2.5 text-xs"
+                      onClick={() => setPreviewDoc(doc)}
+                    >
+                      <Eye className="size-3.5" />
+                      <span>View</span>
+                    </Button>
+                  )}
                   {doc.downloadUrl && (
                     <a
                       href={doc.downloadUrl}
