@@ -182,7 +182,7 @@ export function buildTailorOrderHtml(data: TailorOrderPrintData): string {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Tailor Order ${escapeHtml(data.orderNumber)} — Contessa Collection</title>
+  <title>${escapeHtml(data.orderNumber.replace(/^#/, "").replace(/^cc[-\s]*/i, "") || data.orderNumber)}</title>
   <style>
     @page {
       size: A5 portrait;

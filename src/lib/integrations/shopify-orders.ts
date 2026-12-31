@@ -161,6 +161,67 @@ export async function fetchShopifyUnfulfilledOrders(): Promise<
 }
 
 /**
+ * Read-only lookup of exact variant → image URLs from Shopify products.
+ * Matches `variant.image_id` to `images[].id` so every color variant gets its exact photo.
+ */
+export async function fetchShopifyVariantImageMap(
+  shopifyProductIds: string[]
+): Promise<{
+  byVariantId: Map<string, string>;
+  byProductId: Map<string, string>;
+}> {
+  const uniqueIds = Array.from(new Set(shopifyProductIds.filter(Boolean)));
+  const byVariantId = new Map<string, string>();
+  const byProductId = new Map<string, string>();
+  if (uniqueIds.length === 0) return { byVariantId, byProductId };
+
+  const { accessToken, storeDomain, apiVersion } =
+    await getShopifyAccessToken();
+
+  // Shopify supports comma-separated `ids` (up to 250)
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const chunk = uniqueIds.slice(i, i + 100);
+    const url = `https://${storeDomain}/admin/api/${apiVersion}/products.json?ids=${encodeURIComponent(chunk.join(","))}&fields=id,variants,images&limit=250`;
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        products?: {
+          id: number;
+          variants?: { id: number; image_id?: number | null }[];
+          images?: { id: number; src: string; alt?: string | null }[];
+        }[];
+      };
+      for (const p of data.products ?? []) {
+        const imgs = p.images ?? [];
+        const imgById = new Map<number, string>();
+        for (const img of imgs) {
+          if (img.id && img.src) imgById.set(img.id, img.src);
+        }
+        if (imgs[0]?.src) {
+          byProductId.set(String(p.id), imgs[0].src);
+        }
+        for (const v of p.variants ?? []) {
+          if (v.image_id && imgById.has(v.image_id)) {
+            byVariantId.set(String(v.id), imgById.get(v.image_id)!);
+          }
+        }
+      }
+    } catch {
+      // Non-blocking fallback to local ProductImage DB
+    }
+  }
+
+  return { byVariantId, byProductId };
+}
+
+/**
  * Read-only lookup of a single Shopify order by numeric ID.
  */
 export async function fetchShopifyOrderById(

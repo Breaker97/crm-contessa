@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import {
   fetchShopifyOrderById,
   fetchShopifyUnfulfilledOrders,
+  fetchShopifyVariantImageMap,
   type ShopifyRawOrder,
 } from "@/lib/integrations/shopify-orders";
 import { recordAuditLog } from "@/lib/services/audit.service";
@@ -184,7 +185,10 @@ export async function upsertShopifyOrderFromPayload(
   const productIds = (raw.line_items ?? [])
     .map((li) => (li.product_id ? String(li.product_id) : ""))
     .filter(Boolean);
-  const imageMap = await resolveProductImagesByShopifyIds(productIds);
+  const [imageMap, shopifyImgMaps] = await Promise.all([
+    resolveProductImagesByShopifyIds(productIds),
+    fetchShopifyVariantImageMap(productIds),
+  ]);
 
   const lineItems: NormalizedShopifyLineItem[] = (raw.line_items ?? []).map(
     (li) => {
@@ -195,10 +199,21 @@ export async function upsertShopifyOrderFromPayload(
         .map((p) => ({ name: p.name.trim(), value: String(p.value).trim() }));
 
       const shopifyProductId = li.product_id ? String(li.product_id) : null;
+      const shopifyVariantId = li.variant_id ? String(li.variant_id) : null;
+      const exactVariantImg =
+        (shopifyVariantId
+          ? shopifyImgMaps.byVariantId.get(shopifyVariantId)
+          : undefined) ??
+        (shopifyProductId
+          ? shopifyImgMaps.byProductId.get(shopifyProductId)
+          : undefined) ??
+        (shopifyProductId ? imageMap.get(shopifyProductId) : undefined) ??
+        null;
+
       return {
         id: String(li.id),
         shopifyProductId,
-        shopifyVariantId: li.variant_id ? String(li.variant_id) : null,
+        shopifyVariantId,
         title: li.title,
         variantTitle: li.variant_title,
         size,
@@ -206,7 +221,7 @@ export async function upsertShopifyOrderFromPayload(
         sku: li.sku ?? null,
         quantity: li.quantity || 1,
         unitPrice: Number(li.price || 0),
-        imageUrl: shopifyProductId ? imageMap.get(shopifyProductId) ?? null : null,
+        imageUrl: exactVariantImg,
         properties: props,
       };
     }
