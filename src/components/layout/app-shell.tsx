@@ -4,12 +4,16 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ChevronRight,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   ShieldCheck,
+  ShoppingBag,
+  Store,
+  Users,
 } from "lucide-react";
 import { MAIN_NAVIGATION } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -41,6 +45,7 @@ export function AppShell({
   const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const [ordersMenuOpen, setOrdersMenuOpen] = React.useState(false);
   const [createOrderOpen, setCreateOrderOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [dubaiClock, setDubaiClock] = React.useState<{
@@ -345,24 +350,27 @@ export function AppShell({
             <span>Home</span>
           </Link>
 
-          {/* 2. Orders */}
-          <Link
-            href="/orders"
+          {/* 2. Orders Picker (Manual Orders vs Shopify Orders) */}
+          <button
+            type="button"
+            onClick={() => setOrdersMenuOpen(true)}
             className={cn(
-              "flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium",
-              isActiveRoute("/orders")
+              "flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium cursor-pointer active:scale-95 transition-transform",
+              isActiveRoute("/orders") || isActiveRoute("/shopify-orders")
                 ? "text-foreground"
                 : "text-muted-foreground"
             )}
           >
-            {React.createElement(MAIN_NAVIGATION[1].icon, {
-              className: cn(
+            <ShoppingBag
+              className={cn(
                 "size-5",
-                isActiveRoute("/orders") && "text-brand-gold-deep"
-              ),
-            })}
+                (isActiveRoute("/orders") ||
+                  isActiveRoute("/shopify-orders")) &&
+                  "text-brand-gold-deep"
+              )}
+            />
             <span>Orders</span>
-          </Link>
+          </button>
 
           {/* 3. Center Create Order Action */}
           <div className="flex items-center justify-center">
@@ -386,12 +394,12 @@ export function AppShell({
                 : "text-muted-foreground"
             )}
           >
-            {React.createElement(MAIN_NAVIGATION[2].icon, {
-              className: cn(
+            <Users
+              className={cn(
                 "size-5",
                 isActiveRoute("/customers") && "text-brand-gold-deep"
-              ),
-            })}
+              )}
+            />
             <span>Customers</span>
           </Link>
 
@@ -406,6 +414,67 @@ export function AppShell({
           </button>
         </div>
       </nav>
+
+      {/* Mobile Orders Picker Bottom Sheet (Manual Orders / Shopify Orders) */}
+      <Sheet open={ordersMenuOpen} onOpenChange={setOrdersMenuOpen}>
+        <SheetContent side="bottom" className="md:hidden">
+          <SheetHeader className="border-b border-border pb-3">
+            <SheetTitle className="text-base">Choose Orders</SheetTitle>
+            <SheetDescription className="text-xs">
+              Select which orders section you want to open.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-3 px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <Link
+              href="/orders"
+              onClick={() => setOrdersMenuOpen(false)}
+              className={cn(
+                "group flex items-center gap-3.5 rounded-2xl border p-4 transition-all active:scale-[0.98]",
+                isActiveRoute("/orders")
+                  ? "border-[#543825] bg-[#FAF2EE]"
+                  : "border-[#D4C3BB] bg-card hover:bg-[#FAF2EE]/70"
+              )}
+            >
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#543825] text-white shadow-sm">
+                <ShoppingBag className="size-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-foreground">
+                  Manual Orders
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Create &amp; manage manual orders, payments &amp; invoices
+                </p>
+              </div>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
+
+            <Link
+              href="/shopify-orders"
+              onClick={() => setOrdersMenuOpen(false)}
+              className={cn(
+                "group flex items-center gap-3.5 rounded-2xl border p-4 transition-all active:scale-[0.98]",
+                isActiveRoute("/shopify-orders")
+                  ? "border-[#15803D] bg-[#F0FDF4]"
+                  : "border-[#D4C3BB] bg-card hover:bg-[#F0FDF4]/60"
+              )}
+            >
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white shadow-sm">
+                <Store className="size-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-foreground">
+                  Shopify Orders
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Unfulfilled Shopify queue, 30-day history &amp; tailor sheets
+                </p>
+              </div>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Mobile "More" Bottom Sheet */}
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>

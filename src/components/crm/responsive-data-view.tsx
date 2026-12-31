@@ -43,9 +43,11 @@ export function ResponsiveDataView<T>({
   return (
     <>
       {/* Mobile Card List */}
-      <div className="grid gap-3 md:hidden">
+      <div className="grid grid-cols-1 gap-3 min-w-0 md:hidden">
         {data.map((item) => (
-          <div key={keyExtractor(item)}>{renderMobileCard(item)}</div>
+          <div key={keyExtractor(item)} className="min-w-0 max-w-full">
+            {renderMobileCard(item)}
+          </div>
         ))}
       </div>
 

@@ -69,8 +69,11 @@ const SheetContent = React.forwardRef<
             <div className="h-1.5 w-10 rounded-full bg-border" />
           </div>
         )}
-        <SheetPrimitive.Close className="absolute right-4 top-4 inline-flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <X className="size-4" />
+        <SheetPrimitive.Close
+          aria-label="Close"
+          className="absolute right-3.5 top-3.5 inline-flex size-9 items-center justify-center rounded-full border border-[#D4C3BB] bg-[#FAF2EE] text-[#543825] shadow-2xs transition-all duration-150 hover:scale-105 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#543825]/30 cursor-pointer"
+        >
+          <X className="size-4 stroke-[2.5]" />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>
         {children}

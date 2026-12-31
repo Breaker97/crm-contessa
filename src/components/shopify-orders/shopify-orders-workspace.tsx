@@ -30,6 +30,7 @@ import {
   type ColumnDef,
 } from "@/components/crm/responsive-data-view";
 import { StatusBadge } from "@/components/crm/status-badge";
+import { isFeeLineItem } from "@/lib/export-tailor-order";
 
 interface ShopifyOrdersWorkspaceProps {
   initialItems: ShopifyOrderDTO[];
@@ -40,10 +41,9 @@ interface ShopifyOrdersWorkspaceProps {
 
 function summarizeItems(order: ShopifyOrderDTO): string {
   if (order.lineItems.length === 0) return "No items";
-  return order.lineItems
-    .filter((li) => li.title.trim().toLowerCase() !== "cash on delivery")
-    .map((li) => `${li.title} ×${li.quantity}`)
-    .join(", ");
+  const filtered = order.lineItems.filter((li) => !isFeeLineItem(li.title));
+  const list = filtered.length > 0 ? filtered : order.lineItems;
+  return list.map((li) => `${li.title} ×${li.quantity}`).join(", ");
 }
 
 function isEffectiveUrgent(order: ShopifyOrderDTO): boolean {
@@ -465,12 +465,12 @@ export function ShopifyOrdersWorkspace({
             return (
               <Link
                 href={`/shopify-orders/${o.id}`}
-                className="block w-full text-left"
+                className="block w-full max-w-full min-w-0 text-left overflow-hidden"
               >
-                <Card className="border-[#D4C3BB] bg-card">
-                  <CardContent className="p-3.5 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                <Card className="w-full max-w-full overflow-hidden border-[#D4C3BB] bg-card">
+                  <CardContent className="p-3.5 space-y-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono text-sm font-bold text-foreground">
                             {o.orderNumber}
@@ -486,24 +486,26 @@ export function ShopifyOrdersWorkspace({
                           {o.customerName}
                         </p>
                       </div>
-                      <StatusBadge
-                        status={
-                          o.status === "FULFILLED" ? "delivered" : "pending"
-                        }
-                        label={
-                          o.status === "FULFILLED" ? "FULFILLED" : "UNFULFILLED"
-                        }
-                      />
+                      <div className="shrink-0">
+                        <StatusBadge
+                          status={
+                            o.status === "FULFILLED" ? "delivered" : "pending"
+                          }
+                          label={
+                            o.status === "FULFILLED" ? "FULFILLED" : "UNFULFILLED"
+                          }
+                        />
+                      </div>
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="w-full truncate text-xs text-muted-foreground">
                       {summarizeItems(o)}
                     </p>
-                    <div className="flex items-center justify-between border-t border-border/70 pt-2 text-xs">
-                      <span className="text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs min-w-0">
+                      <span className="truncate text-muted-foreground">
                         {formatDubaiDate(o.orderedAt)}
                         {countdown ? ` · ${countdown.label}` : ""}
                       </span>
-                      <span className="font-mono font-bold text-foreground tabular-nums">
+                      <span className="shrink-0 font-mono font-bold text-foreground tabular-nums">
                         {formatAED(o.totalPrice)}
                       </span>
                     </div>

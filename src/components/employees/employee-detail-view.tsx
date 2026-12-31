@@ -46,6 +46,7 @@ import { StatusBadge } from "@/components/crm/status-badge";
 import { EmployeeFormSheet } from "@/components/employees/employee-form-sheet";
 import { EmployeeDocumentSheet } from "@/components/employees/employee-document-sheet";
 import { SalaryTransactionSheet } from "@/components/employees/salary-transaction-sheet";
+import { MobilePdfPreview } from "@/components/employees/mobile-pdf-preview";
 
 export interface EmployeeSalaryTxItem {
   id: string;
@@ -817,8 +818,8 @@ export function EmployeeDetailView({
       </Card>
 
       <Dialog open={balanceSheetOpen} onOpenChange={setBalanceSheetOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
-          <DialogHeader className="space-y-3 border-b border-border/80 pb-3.5 pr-8">
+        <DialogContent className="w-[calc(100%-1rem)] max-w-4xl max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+          <DialogHeader className="space-y-3 border-b border-border/80 pb-3.5 pr-12 sm:pr-14">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <DialogTitle className="flex items-center gap-2 text-sm sm:text-base font-semibold">
@@ -829,11 +830,10 @@ export function EmployeeDetailView({
                 </DialogTitle>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
                   {employee.fullName}
-                  {employee.employeeCode ? ` (${employee.employeeCode})` : ""} ·
-                  Monthly salary, deductions, additions &amp; running balance.
+                  {employee.employeeCode ? ` (${employee.employeeCode})` : ""}
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center sm:shrink-0">
                 <Button
                   type="button"
                   size="sm"
@@ -916,59 +916,59 @@ export function EmployeeDetailView({
 
           <div className="space-y-4 pt-1">
             {/* Compact 6-metric strip */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 min-w-0">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Base Salary
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">
                   {formatAED(employee.balanceSummary.baseSalary)}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Prev. Balance
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">
                   {formatAED(employee.balanceSummary.previousBalance)}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Additions
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold text-emerald-700 tabular-nums">
                   +{formatAED(employee.balanceSummary.totalAdditions)}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Deductions
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold text-rose-700 tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold text-rose-700 tabular-nums">
                   -{formatAED(employee.balanceSummary.totalDeductions)}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-secondary/25 px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   Paid
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">
                   -{formatAED(employee.balanceSummary.totalPayments)}
                 </p>
               </div>
-              <div className="rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-3 py-2">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-[#543825]">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-2.5 py-2">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-[#543825]">
                   Net Balance
                 </p>
-                <p className="mt-0.5 font-mono text-xs font-bold text-[#543825] tabular-nums whitespace-nowrap">
+                <p className="mt-0.5 truncate font-mono text-xs font-bold text-[#543825] tabular-nums">
                   {formatAED(employee.balanceSummary.netBalance)}
                 </p>
               </div>
             </div>
 
-            {/* Bank Statement Table */}
-            <div className="space-y-2">
+            {/* Bank Statement: Clean Cards on Mobile, Table on Desktop */}
+            <div className="space-y-2 min-w-0">
               <div className="flex items-center justify-between px-0.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Statement Breakdown
@@ -978,7 +978,71 @@ export function EmployeeDetailView({
                 </p>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-[#D4C3BB] bg-card">
+              {/* Mobile Bank Statement Cards */}
+              <div className="space-y-2 sm:hidden">
+                {statementRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className="rounded-xl border border-[#D4C3BB] bg-card p-3 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-foreground leading-snug">
+                          {row.title}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {row.dateLabel}
+                          </span>
+                          {row.badge && (
+                            <span
+                              className={`inline-flex items-center rounded px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                row.badge.tone === "danger"
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                  : row.badge.tone === "success"
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : row.badge.tone === "warning"
+                                      ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                      : row.badge.tone === "gold"
+                                        ? "bg-[#F3DBCE]/70 text-[#53443A] border border-[#D4C3BB]"
+                                        : "bg-secondary text-muted-foreground border border-border"
+                              }`}
+                            >
+                              {row.badge.label}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono tabular-nums">
+                        {row.debit > 0 ? (
+                          <p className="text-xs font-bold text-rose-700">
+                            -{formatAED(row.debit)}
+                          </p>
+                        ) : row.credit > 0 ? (
+                          <p className="text-xs font-bold text-emerald-700">
+                            +{formatAED(row.credit)}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">—</p>
+                        )}
+                      </div>
+                    </div>
+                    {row.subtext && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {row.subtext}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between border-t border-border/70 pt-1.5 text-[11px]">
+                      <span className="text-muted-foreground">Balance</span>
+                      <span className="font-mono font-bold text-[#543825] tabular-nums">
+                        {formatAED(row.balance)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden overflow-x-auto rounded-lg border border-[#D4C3BB] bg-card sm:block">
                 <table className="w-full min-w-[600px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[#D4C3BB] bg-[#FAF2EE] text-[10px] font-semibold uppercase tracking-wider text-[#50453E]">
@@ -1149,7 +1213,7 @@ export function EmployeeDetailView({
                       className={`group relative w-full overflow-hidden border-b border-border bg-secondary/40 text-left cursor-pointer disabled:cursor-default ${
                         doc.previewUrl && isImage
                           ? "h-36 sm:h-40"
-                          : "h-24 sm:h-40"
+                          : "h-40"
                       }`}
                     >
                       {doc.previewUrl && isImage ? (
@@ -1161,22 +1225,14 @@ export function EmployeeDetailView({
                         />
                       ) : doc.previewUrl && isPdf ? (
                         <>
-                          {/* Clean mobile PDF banner (avoids broken mini-iframe on mobile) */}
-                          <div className="flex h-full w-full items-center gap-3 bg-gradient-to-br from-[#FFF8F5] via-white to-[#F5ECE9] px-4 sm:hidden">
-                            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 shadow-2xs">
-                              <FileText className="size-6" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <span className="inline-block rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                                PDF Document
-                              </span>
-                              <p className="mt-1 truncate text-xs font-medium text-foreground">
-                                {doc.fileName}
-                              </p>
-                              <p className="text-[10px] text-muted-foreground">
-                                Tap to preview full document
-                              </p>
-                            </div>
+                          {/* Crisp live PDF page-1 canvas preview on mobile */}
+                          <div className="h-full w-full sm:hidden">
+                            <MobilePdfPreview
+                              url={doc.previewUrl}
+                              fileName={doc.fileName}
+                              downloadUrl={doc.downloadUrl}
+                              mode="thumbnail"
+                            />
                           </div>
                           {/* Desktop iframe preview */}
                           <div className="relative hidden h-full w-full bg-white sm:block">
@@ -1458,11 +1514,23 @@ export function EmployeeDetailView({
                   />
                 ) : previewDoc.previewUrl &&
                   previewDoc.mimeType === "application/pdf" ? (
-                  <iframe
-                    src={previewDoc.previewUrl}
-                    title={previewDoc.title}
-                    className="h-[72vh] w-full border-0 bg-white"
-                  />
+                  <>
+                    {/* Live full-page PDF canvas preview on mobile (identical look to PC) */}
+                    <div className="w-full sm:hidden">
+                      <MobilePdfPreview
+                        url={previewDoc.previewUrl}
+                        fileName={previewDoc.fileName}
+                        downloadUrl={previewDoc.downloadUrl}
+                        mode="full"
+                      />
+                    </div>
+                    {/* Desktop full-width PDF iframe */}
+                    <iframe
+                      src={`${previewDoc.previewUrl}#view=FitH`}
+                      title={previewDoc.title}
+                      className="hidden h-[72vh] w-full border-0 bg-white sm:block"
+                    />
+                  </>
                 ) : (
                   <div className="p-10 text-center text-sm text-muted-foreground">
                     Preview not available for this file type. Use Download above.
