@@ -280,69 +280,72 @@ export function EmployeesWorkspace({
       ),
     },
     {
-      key: "contact",
-      header: "Mobile & Documents",
+      key: "mobile",
+      header: "Mobile",
+      cell: (e) => (
+        <p className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium tracking-tight text-foreground tabular-nums whitespace-nowrap">
+          <Phone
+            className="size-3.5 shrink-0 text-[#8F7666]"
+            aria-hidden="true"
+          />
+          <span>{formatUaePhone(e.mobileNumber)}</span>
+        </p>
+      ),
+    },
+    {
+      key: "passport",
+      header: "Passport #",
+      cell: (e) => (
+        <span className="font-mono text-xs font-medium text-foreground tabular-nums whitespace-nowrap">
+          {e.passportNumber || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "emiratesId",
+      header: "Emirates ID",
+      cell: (e) => (
+        <span className="font-mono text-xs font-medium text-foreground tabular-nums whitespace-nowrap">
+          {e.emiratesIdNumber ? formatEmiratesId(e.emiratesIdNumber) : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "documents",
+      header: "Documents",
       cell: (e) => {
         const alerts = e.expiringAlerts ?? [];
         const hasAlerts = alerts.length > 0;
-        const formattedEid = e.emiratesIdNumber
-          ? formatEmiratesId(e.emiratesIdNumber)
-          : null;
 
         return (
-          <div className="space-y-1 text-xs">
-            <p className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium tracking-tight text-foreground tabular-nums whitespace-nowrap">
-              <Phone
-                className="size-3.5 shrink-0 text-[#8F7666]"
-                aria-hidden="true"
-              />
-              <span>{formatUaePhone(e.mobileNumber)}</span>
-            </p>
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Passport
-              </span>
-              <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
-                {e.passportNumber}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                EID
-              </span>
-              <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
-                {formattedEid ?? "—"}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              {hasAlerts ? (
-                alerts.map((al, idx) => (
-                  <span
-                    key={idx}
-                    title={`${formatDocLabel(al.documentType, al.title)} — ${
-                      al.daysRemaining < 0
-                        ? `Expired on ${formatDubaiDate(al.expiresAt)}`
-                        : `Expires ${formatDubaiDate(al.expiresAt)} (${al.daysRemaining}d left)`
-                    }`}
-                    className={cn(
-                      "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap",
-                      al.status === "expired"
-                        ? "bg-[#FEF2F2] text-[#991B1B]"
-                        : "bg-[#FEF3C7] text-[#78350F]"
-                    )}
-                  >
-                    {formatDocLabel(al.documentType, al.title)}{" "}
-                    {al.daysRemaining < 0
-                      ? "Expired"
-                      : `${al.daysRemaining}d left`}
-                  </span>
-                ))
-              ) : (
-                <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534] whitespace-nowrap">
-                  Docs Valid
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hasAlerts ? (
+              alerts.map((al, idx) => (
+                <span
+                  key={idx}
+                  title={`${formatDocLabel(al.documentType, al.title)} — ${
+                    al.daysRemaining < 0
+                      ? `Expired on ${formatDubaiDate(al.expiresAt)}`
+                      : `Expires ${formatDubaiDate(al.expiresAt)} (${al.daysRemaining}d left)`
+                  }`}
+                  className={cn(
+                    "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap",
+                    al.status === "expired"
+                      ? "bg-[#FEF2F2] text-[#991B1B]"
+                      : "bg-[#FEF3C7] text-[#78350F]"
+                  )}
+                >
+                  {formatDocLabel(al.documentType, al.title)}{" "}
+                  {al.daysRemaining < 0
+                    ? "Expired"
+                    : `${al.daysRemaining}d left`}
                 </span>
-              )}
-            </div>
+              ))
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534] whitespace-nowrap">
+                Docs Valid
+              </span>
+            )}
           </div>
         );
       },
