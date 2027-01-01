@@ -429,8 +429,8 @@ export function EmployeeDetailView({
                   </div>
                 </div>
 
-                {/* Quick Info Strip filling the hero card cleanly */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 pt-1">
+                {/* Quick Info Strip (no salary duplication) */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 pt-1">
                   <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                       Mobile
@@ -445,36 +445,6 @@ export function EmployeeDetailView({
                     </p>
                     <p className="font-mono text-xs font-semibold text-foreground truncate tabular-nums">
                       {employee.passportNumber}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Monthly Salary
-                    </p>
-                    <p className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                      {formatAED(employee.totalMonthlySalary)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Prev. Balance
-                    </p>
-                    <p
-                      className={`font-mono text-xs font-semibold tabular-nums ${
-                        employee.previousSalaryBalance > 0
-                          ? "text-[#B45309]"
-                          : "text-foreground"
-                      }`}
-                    >
-                      {formatAED(employee.previousSalaryBalance)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-[#D4C3BB] bg-[#F3DBCE]/45 px-3 py-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#53443A]">
-                      Net Payable
-                    </p>
-                    <p className="font-mono text-xs font-bold text-[#543825] tabular-nums">
-                      {formatAED(employee.balanceSummary.netBalance)}
                     </p>
                   </div>
                   <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
