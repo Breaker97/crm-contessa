@@ -24,6 +24,7 @@ import {
   formatDubaiDate,
   formatDubaiMonthYear,
   formatEmiratesId,
+  formatUaePhone,
   getDaysUntilDate,
   getSalaryRollbackStatus,
 } from "@/lib/utils";
@@ -435,7 +436,7 @@ export function EmployeeDetailView({
                       Mobile
                     </p>
                     <p className="font-mono text-xs font-semibold text-foreground truncate tabular-nums">
-                      {employee.mobileNumber}
+                      {formatUaePhone(employee.mobileNumber)}
                     </p>
                   </div>
                   <div className="rounded-xl border border-border bg-[#FAF2EE]/60 px-3 py-2">
@@ -681,7 +682,7 @@ export function EmployeeDetailView({
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">Mobile</span>
               <span className="font-mono tabular-nums">
-                {employee.mobileNumber}
+                {formatUaePhone(employee.mobileNumber)}
               </span>
             </div>
             <div className="flex justify-between py-2 last:pb-0">
@@ -694,60 +695,131 @@ export function EmployeeDetailView({
         <Card className="border-[#D4C3BB]">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Wallet className="size-4 text-[#543825]" />
-              Monthly Salary
+              <span className="flex size-7 items-center justify-center rounded-lg bg-[#FAF2EE] text-[#543825]">
+                <Wallet className="size-4" />
+              </span>
+              <span>Monthly Salary</span>
             </CardTitle>
-            <span className="rounded-full bg-[#F5ECE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#50453E]">
+            <span className="rounded-full border border-[#D4C3BB]/80 bg-[#FAF2EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#543825]">
               Monthly Cycle
             </span>
           </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <div className="divide-y divide-border">
-              <div className="flex justify-between py-2 first:pt-0">
-                <span className="text-muted-foreground">Basic Salary</span>
-                <span className="font-mono tabular-nums">
-                  {formatAED(employee.basicSalary)}
-                </span>
-              </div>
-              <div className="flex justify-between py-2">
-                <span className="text-muted-foreground">Allowances</span>
-                <span className="font-mono tabular-nums">
-                  {formatAED(employee.allowances)}
-                </span>
-              </div>
-              <div className="flex justify-between py-2 font-semibold">
-                <span>Total Monthly Salary</span>
-                <span className="font-mono text-base tabular-nums">
-                  {employee.employmentStatus === "RESIGNED" ||
-                  employee.employmentStatus === "TERMINATED"
-                    ? "AED 0.00 (Not counted)"
-                    : formatAED(employee.totalMonthlySalary)}
-                </span>
-              </div>
-              <div className="flex justify-between py-2 last:pb-0">
-                <span className="text-muted-foreground">
-                  Previous Salary Balance Fund
-                </span>
-                <span
-                  className={
-                    employee.previousSalaryBalance > 0
-                      ? "font-mono font-semibold text-[#B45309] tabular-nums"
-                      : "font-mono text-muted-foreground tabular-nums"
-                  }
-                >
-                  {formatAED(employee.previousSalaryBalance)}
-                </span>
-              </div>
-            </div>
+          <CardContent className="space-y-3">
+            {(() => {
+              const isStopped =
+                employee.employmentStatus === "RESIGNED" ||
+                employee.employmentStatus === "TERMINATED";
+              const {
+                totalAdditions,
+                totalDeductions,
+                totalPayments,
+                netBalance,
+              } = employee.balanceSummary;
+              const hasMovements =
+                totalAdditions > 0 || totalDeductions > 0 || totalPayments > 0;
 
-            <div className="flex items-center justify-between rounded-lg border border-[#D4C3BB] bg-[#FAF2EE] px-4 py-3">
-              <span className="text-xs font-semibold text-foreground">
-                Total Net Payable ({formatDubaiMonthYear()})
-              </span>
-              <span className="font-mono text-base font-semibold text-[#543825] tabular-nums">
-                {formatAED(employee.balanceSummary.netBalance)}
-              </span>
-            </div>
+              return (
+                <>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[#D4C3BB]/80 bg-[#FCF9F7] px-3.5 py-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Monthly Salary
+                      </p>
+                      <p
+                        className={
+                          isStopped
+                            ? "mt-1 font-mono text-base font-semibold text-muted-foreground tabular-nums"
+                            : "mt-1 font-mono text-xl font-bold tracking-tight text-foreground tabular-nums"
+                        }
+                      >
+                        {isStopped
+                          ? "AED 0.00"
+                          : formatAED(employee.totalMonthlySalary)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {isStopped
+                          ? "Not counted (inactive)"
+                          : employee.allowances > 0
+                            ? `Basic ${formatAED(employee.basicSalary)} + Allow. ${formatAED(employee.allowances)}`
+                            : "Fixed monthly rate"}
+                      </p>
+                    </div>
+
+                    <div
+                      className={
+                        employee.previousSalaryBalance > 0
+                          ? "rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3"
+                          : "rounded-xl border border-[#D4C3BB]/80 bg-[#FCF9F7] px-3.5 py-3"
+                      }
+                    >
+                      <p
+                        className={
+                          employee.previousSalaryBalance > 0
+                            ? "text-[11px] font-semibold uppercase tracking-wide text-amber-800"
+                            : "text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                        }
+                      >
+                        Previous Balance
+                      </p>
+                      <p
+                        className={
+                          employee.previousSalaryBalance > 0
+                            ? "mt-1 font-mono text-xl font-bold tracking-tight text-amber-700 tabular-nums"
+                            : "mt-1 font-mono text-xl font-bold tracking-tight text-muted-foreground tabular-nums"
+                        }
+                      >
+                        {formatAED(employee.previousSalaryBalance)}
+                      </p>
+                      <p
+                        className={
+                          employee.previousSalaryBalance > 0
+                            ? "mt-0.5 text-[11px] font-medium text-amber-700/90"
+                            : "mt-0.5 text-[11px] text-muted-foreground"
+                        }
+                      >
+                        {employee.previousSalaryBalance > 0
+                          ? "Pending from earlier"
+                          : "No pending carry-forward"}
+                      </p>
+                    </div>
+                  </div>
+
+                  {hasMovements && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {totalAdditions > 0 && (
+                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 font-mono tabular-nums">
+                          + {formatAED(totalAdditions)} added
+                        </span>
+                      )}
+                      {totalDeductions > 0 && (
+                        <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-800 font-mono tabular-nums">
+                          − {formatAED(totalDeductions)} deducted
+                        </span>
+                      )}
+                      {totalPayments > 0 && (
+                        <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 font-mono tabular-nums">
+                          ✓ {formatAED(totalPayments)} paid
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#543825] px-4 py-3.5 text-white shadow-xs">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E8C9A3]">
+                        Total Net Payable
+                      </p>
+                      <p className="text-xs text-white/80">
+                        {formatDubaiMonthYear()}
+                      </p>
+                    </div>
+                    <p className="font-mono text-2xl font-bold tracking-tight tabular-nums">
+                      {formatAED(netBalance)}
+                    </p>
+                  </div>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
       </div>
@@ -914,9 +986,9 @@ export function EmployeeDetailView({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 min-w-0">
               <div className="min-w-0 overflow-hidden rounded-lg border border-border bg-secondary/25 px-2.5 py-2">
                 <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Base Salary
+                  Monthly Rate
                 </p>
-                <p className="mt-0.5 truncate font-mono text-xs font-semibold tabular-nums">
+                <p className="mt-0.5 truncate font-mono text-xs font-semibold text-muted-foreground tabular-nums">
                   {formatAED(employee.balanceSummary.baseSalary)}
                 </p>
               </div>
@@ -1084,6 +1156,20 @@ export function EmployeeDetailView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/70 text-xs">
+                    {statementRows.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-3 py-6 text-center text-xs text-muted-foreground"
+                        >
+                          No salary entries recorded yet. Use{" "}
+                          <span className="font-semibold text-foreground">
+                            + Add Entry
+                          </span>{" "}
+                          or run monthly payroll to record salaries.
+                        </td>
+                      </tr>
+                    )}
                     {statementRows.map((row) => (
                       <tr
                         key={row.id}
@@ -1192,8 +1278,7 @@ export function EmployeeDetailView({
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono text-emerald-700 whitespace-nowrap tabular-nums">
                         {formatAED(
-                          employee.balanceSummary.baseSalary +
-                            employee.balanceSummary.previousBalance +
+                          employee.balanceSummary.previousBalance +
                             employee.balanceSummary.totalAdditions
                         )}
                       </td>

@@ -75,6 +75,35 @@ export function formatEmiratesId(value: string): string {
 }
 
 /**
+ * Formats a UAE phone number consistently as "+971 XX XXX XXXX" (mobile)
+ * or "+971 X XXX XXXX" (landline). Falls back to whitespace-collapsed input.
+ */
+export function formatUaePhone(value: string | null | undefined): string {
+  if (!value) return "—";
+  const digits = value.replace(/\D/g, "");
+  let local = digits;
+
+  if (local.startsWith("00971")) {
+    local = local.slice(5);
+  } else if (local.startsWith("971")) {
+    local = local.slice(3);
+  } else if (local.startsWith("0") && local.length === 10) {
+    local = local.slice(1);
+  }
+
+  // UAE mobile: 9 digits starting with 5 -> +971 5X XXX XXXX
+  if (local.length === 9 && local.startsWith("5")) {
+    return `+971 ${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5, 9)}`;
+  }
+  // UAE landline: 8 digits -> +971 X XXX XXXX
+  if (local.length === 8) {
+    return `+971 ${local.slice(0, 1)} ${local.slice(1, 4)} ${local.slice(4, 8)}`;
+  }
+
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/**
  * Returns whether a salary balance sheet entry is still within the 2-day (48h) rollback/edit window.
  */
 export function getSalaryRollbackStatus(createdAtIso: string): {

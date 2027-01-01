@@ -1,3 +1,4 @@
+import { CheckCircle2, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export type StatusTone =
@@ -20,6 +21,8 @@ const STATUS_MAP: Record<
     label: string;
     variant: "success" | "warning" | "info" | "danger" | "secondary" | "gold";
     dotClass: string;
+    icon?: LucideIcon;
+    iconClass?: string;
   }
 > = {
   paid: {
@@ -41,6 +44,8 @@ const STATUS_MAP: Record<
     label: "Active",
     variant: "success",
     dotClass: "bg-emerald-600",
+    icon: CheckCircle2,
+    iconClass: "size-3 shrink-0 text-emerald-600",
   },
   pending: {
     label: "Pending",
@@ -92,9 +97,14 @@ export function StatusBadge({
   label?: string;
 }) {
   const config = STATUS_MAP[status];
+  const Icon = config.icon;
   return (
     <Badge variant={config.variant}>
-      <span className={`size-1.5 rounded-full ${config.dotClass}`} />
+      {Icon ? (
+        <Icon className={config.iconClass} strokeWidth={2.25} aria-hidden="true" />
+      ) : (
+        <span className={`size-1.5 rounded-full ${config.dotClass}`} />
+      )}
       {label ?? config.label}
     </Badge>
   );

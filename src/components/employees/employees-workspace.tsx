@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   Landmark,
+  Phone,
   ReceiptText,
   Search,
   UserCheck,
@@ -15,7 +16,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { cn, formatAED, formatDubaiDate } from "@/lib/utils";
+import { cn, formatAED, formatDubaiDate, formatUaePhone } from "@/lib/utils";
 import { NationalityDisplay } from "@/components/employees/nationality-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -280,8 +281,12 @@ export function EmployeesWorkspace({
 
         return (
           <div className="space-y-1 text-xs">
-            <p className="font-mono text-foreground tabular-nums whitespace-nowrap">
-              {e.mobileNumber}
+            <p className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium tracking-tight text-foreground tabular-nums whitespace-nowrap">
+              <Phone
+                className="size-3.5 shrink-0 text-[#8F7666]"
+                aria-hidden="true"
+              />
+              <span>{formatUaePhone(e.mobileNumber)}</span>
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
