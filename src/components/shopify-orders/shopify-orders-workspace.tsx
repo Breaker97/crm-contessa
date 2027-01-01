@@ -16,6 +16,8 @@ import {
 import {
   formatAED,
   formatDubaiDate,
+  formatDubaiDateTime,
+  formatShopifyRelativeDateTime,
   getDeliveryCountdown,
 } from "@/lib/utils";
 import type { ShopifyOrderDTO } from "@/lib/services/shopify-order.service";
@@ -201,7 +203,12 @@ export function ShopifyOrdersWorkspace({
               <InternationalOrderBadge country={o.shippingAddress?.country} />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {formatDubaiDate(o.orderedAt)}
+              <span
+                title={formatDubaiDateTime(o.orderedAt)}
+                suppressHydrationWarning
+              >
+                {formatShopifyRelativeDateTime(o.orderedAt)}
+              </span>
               {countdown && (
                 <>
                   {" · "}
@@ -212,7 +219,7 @@ export function ShopifyOrdersWorkspace({
                         : ""
                     }
                   >
-                    Due {formatDubaiDate(o.expectedDeliveryDate!).slice(0, 5)} (
+                    Due {formatDubaiDate(o.expectedDeliveryDate!)} (
                     {countdown.label})
                   </span>
                 </>
@@ -523,9 +530,15 @@ export function ShopifyOrdersWorkspace({
                       {summarizeItems(o)}
                     </p>
                     <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs min-w-0">
-                      <span className="truncate text-muted-foreground">
-                        {formatDubaiDate(o.orderedAt)}
-                        {countdown ? ` · ${countdown.label}` : ""}
+                      <span
+                        className="truncate text-muted-foreground"
+                        title={formatDubaiDateTime(o.orderedAt)}
+                        suppressHydrationWarning
+                      >
+                        {formatShopifyRelativeDateTime(o.orderedAt)}
+                        {countdown
+                          ? ` · Due ${formatDubaiDate(o.expectedDeliveryDate!)} (${countdown.label})`
+                          : ""}
                       </span>
                       <span className="shrink-0 font-mono font-bold text-foreground tabular-nums">
                         {formatAED(o.totalPrice)}

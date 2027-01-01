@@ -24,6 +24,47 @@ export function formatDubaiDate(date: Date | string): string {
   }).format(d);
 }
 
+export function formatDubaiTime(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Dubai",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(d);
+}
+
+export function formatDubaiDateTime(date: Date | string): string {
+  return `${formatDubaiDate(date)} · ${formatDubaiTime(date)}`;
+}
+
+/**
+ * Shopify-style relative timestamp in Asia/Dubai timezone:
+ * "Just now", "1 min ago", "14 mins ago", "Today at 2:35 PM",
+ * "Yesterday at 9:12 PM", or "28/12/2026 at 4:10 PM".
+ */
+export function formatShopifyRelativeDateTime(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const nowMs = Date.now();
+  const diffSec = Math.floor((nowMs - d.getTime()) / 1000);
+
+  if (diffSec >= 0 && diffSec < 60) return "Just now";
+  if (diffSec >= 60 && diffSec < 3600) {
+    const mins = Math.floor(diffSec / 60);
+    return mins === 1 ? "1 min ago" : `${mins} mins ago`;
+  }
+
+  const dubaiOffset = 4 * 60 * 60 * 1000;
+  const nowDay = Math.floor((nowMs + dubaiOffset) / 86_400_000);
+  const targetDay = Math.floor((d.getTime() + dubaiOffset) / 86_400_000);
+  const dayDiff = nowDay - targetDay;
+  const timeStr = formatDubaiTime(d);
+
+  if (dayDiff === 0) return `Today at ${timeStr}`;
+  if (dayDiff === 1) return `Yesterday at ${timeStr}`;
+  return `${formatDubaiDate(d)} at ${timeStr}`;
+}
+
 export function getDeliveryCountdown(
   expectedDeliveryDate: Date | string | null | undefined
 ): { label: string; daysRemaining: number; isUrgentSoon: boolean } | null {
