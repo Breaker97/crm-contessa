@@ -240,8 +240,9 @@ export function EmployeesWorkspace({
     {
       key: "employee",
       header: "Employee",
+      className: "pl-4 pr-2",
       cell: (e) => (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {e.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -249,17 +250,17 @@ export function EmployeesWorkspace({
               alt={e.fullName}
               onMouseEnter={(ev) => showPhotoPreview(e, ev.currentTarget)}
               onMouseLeave={() => setHoveredPhoto(null)}
-              className="h-12 w-10 cursor-zoom-in rounded-lg object-cover object-top border border-[#D4C3BB] shrink-0 transition-transform duration-200 hover:scale-105"
+              className="h-14 w-11 cursor-zoom-in rounded-lg object-cover object-top border border-[#D4C3BB] shrink-0 transition-transform duration-200 hover:scale-105"
             />
           ) : (
-            <span className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
+            <span className="flex h-14 w-11 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
               {getInitials(e.fullName) || "EM"}
             </span>
           )}
           <div className="min-w-0">
             <Link
               href={`/employees/${e.id}`}
-              className="font-semibold uppercase text-foreground hover:text-[#543825] transition-colors whitespace-nowrap"
+              className="text-[13px] font-semibold uppercase text-foreground hover:text-[#543825] transition-colors whitespace-nowrap"
             >
               {e.fullName}
             </Link>
@@ -273,8 +274,9 @@ export function EmployeesWorkspace({
     {
       key: "role",
       header: "Designation",
+      className: "px-2 whitespace-nowrap",
       cell: (e) => (
-        <span className="text-sm uppercase text-foreground">
+        <span className="text-xs uppercase text-foreground">
           {e.jobDesignation}
         </span>
       ),
@@ -282,10 +284,11 @@ export function EmployeesWorkspace({
     {
       key: "mobile",
       header: "Mobile",
+      className: "px-2 whitespace-nowrap",
       cell: (e) => (
-        <p className="inline-flex items-center gap-1.5 font-mono text-[13px] font-medium tracking-tight text-foreground tabular-nums whitespace-nowrap">
+        <p className="inline-flex items-center gap-1 font-mono text-xs font-medium tracking-tight text-foreground tabular-nums whitespace-nowrap">
           <Phone
-            className="size-3.5 shrink-0 text-[#8F7666]"
+            className="size-3 shrink-0 text-[#8F7666]"
             aria-hidden="true"
           />
           <span>{formatUaePhone(e.mobileNumber)}</span>
@@ -293,17 +296,9 @@ export function EmployeesWorkspace({
       ),
     },
     {
-      key: "passport",
-      header: "Passport #",
-      cell: (e) => (
-        <span className="font-mono text-xs font-medium text-foreground tabular-nums whitespace-nowrap">
-          {e.passportNumber || "—"}
-        </span>
-      ),
-    },
-    {
       key: "emiratesId",
       header: "Emirates ID",
+      className: "px-2 whitespace-nowrap",
       cell: (e) => (
         <span className="font-mono text-xs font-medium text-foreground tabular-nums whitespace-nowrap">
           {e.emiratesIdNumber ? formatEmiratesId(e.emiratesIdNumber) : "—"}
@@ -313,12 +308,13 @@ export function EmployeesWorkspace({
     {
       key: "documents",
       header: "Documents",
+      className: "px-2 whitespace-nowrap",
       cell: (e) => {
         const alerts = e.expiringAlerts ?? [];
         const hasAlerts = alerts.length > 0;
 
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             {hasAlerts ? (
               alerts.map((al, idx) => (
                 <span
@@ -353,6 +349,7 @@ export function EmployeesWorkspace({
     {
       key: "status",
       header: "Status",
+      className: "px-2 whitespace-nowrap",
       cell: (e) => (
         <StatusBadge
           status={mapStatus(e.employmentStatus)}
@@ -363,7 +360,7 @@ export function EmployeesWorkspace({
     {
       key: "salary",
       header: (
-        <span className="inline-flex items-center justify-end gap-1.5">
+        <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
           <span>Monthly Salary</span>
           <button
             type="button"
@@ -380,18 +377,18 @@ export function EmployeesWorkspace({
           </button>
         </span>
       ),
-      className: "text-right",
+      className: "px-2 text-right whitespace-nowrap",
       cell: (e) => {
         const stopped =
           e.employmentStatus === "RESIGNED" ||
           e.employmentStatus === "TERMINATED";
         return (
-          <div className="text-right space-y-0.5">
+          <div className="text-right space-y-0.5 whitespace-nowrap">
             <p
               className={
                 stopped
                   ? "font-mono text-xs text-muted-foreground"
-                  : "font-mono text-sm font-semibold text-foreground tabular-nums"
+                  : "font-mono text-[13px] font-semibold text-foreground tabular-nums"
               }
             >
               {stopped
@@ -401,7 +398,7 @@ export function EmployeesWorkspace({
                   : "AED ••••••"}
             </p>
             {e.previousSalaryBalance > 0 ? (
-              <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
+              <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums whitespace-nowrap">
                 Prev. Bal:{" "}
                 {showSalaries
                   ? formatAED(e.previousSalaryBalance)
@@ -419,13 +416,13 @@ export function EmployeesWorkspace({
     {
       key: "actions",
       header: "Action",
-      className: "text-right",
+      className: "pl-2 pr-4 text-right whitespace-nowrap",
       cell: (e) => (
         <Button
           asChild
           variant="outline"
           size="sm"
-          className="h-8 rounded-lg px-3 text-xs border-[#D4C3BB] hover:bg-[#FAF2EE]"
+          className="h-8 rounded-lg px-2.5 text-xs border-[#D4C3BB] hover:bg-[#FAF2EE]"
         >
           <Link href={`/employees/${e.id}`}>
             <Eye className="size-3.5 text-[#543825]" />
@@ -639,6 +636,21 @@ export function EmployeesWorkspace({
           type="button"
           variant="outline"
           size="sm"
+          onClick={() => setShowSalaries((v) => !v)}
+          className="h-10 rounded-lg px-3 text-xs gap-1.5 border-[#D4C3BB] md:hidden"
+        >
+          {showSalaries ? (
+            <EyeOff className="size-3.5 text-[#543825]" />
+          ) : (
+            <Eye className="size-3.5 text-[#543825]" />
+          )}
+          <span>{showSalaries ? "Hide Salary" : "Show Salary"}</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
           onClick={() => setExpiringOnly((v) => !v)}
           className={cn(
             "h-10 rounded-lg px-3 text-xs gap-1.5 ml-auto",
@@ -681,96 +693,147 @@ export function EmployeesWorkspace({
             }
           />
         }
-        renderMobileCard={(e) => (
-          <Link href={`/employees/${e.id}`} className="block">
-            <Card className="border-[#D4C3BB] hover:border-[#543825]/40">
-              <CardContent className="p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    {e.photoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={e.photoUrl}
-                        alt={e.fullName}
-                        className="h-12 w-10 rounded-lg object-cover object-top border border-[#D4C3BB] shrink-0"
-                      />
-                    ) : (
-                      <span className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D4C3BB] bg-[#F3DBCE] text-xs font-semibold text-[#53443A]">
-                        {getInitials(e.fullName) || "EM"}
-                      </span>
-                    )}
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="text-sm font-semibold uppercase">
+        renderMobileCard={(e) => {
+          const stopped =
+            e.employmentStatus === "RESIGNED" ||
+            e.employmentStatus === "TERMINATED";
+          const alerts = e.expiringAlerts ?? [];
+          const hasAlerts = alerts.length > 0;
+          const formattedEid = e.emiratesIdNumber
+            ? formatEmiratesId(e.emiratesIdNumber)
+            : null;
+
+          return (
+            <Link href={`/employees/${e.id}`} className="block">
+              <Card className="border-[#D4C3BB] transition-colors hover:border-[#543825]/40">
+                <CardContent className="p-3.5 space-y-3">
+                  {/* Header: Photo + Identity + Status */}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {e.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={e.photoUrl}
+                          alt={e.fullName}
+                          className="h-16 w-14 rounded-xl object-cover object-top border border-[#D4C3BB] shrink-0"
+                        />
+                      ) : (
+                        <span className="flex h-16 w-14 shrink-0 items-center justify-center rounded-xl border border-[#D4C3BB] bg-[#F3DBCE] text-sm font-semibold text-[#53443A]">
+                          {getInitials(e.fullName) || "EM"}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold uppercase text-foreground">
                           {e.fullName}
                         </p>
-                        {e.expiringAlerts && e.expiringAlerts.length > 0 && (
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                              e.expiringAlerts.some(
-                                (a) => a.status === "expired"
-                              )
-                                ? "bg-[#FEF2F2] text-[#991B1B]"
-                                : "bg-[#FEF3C7] text-[#78350F]"
-                            )}
-                          >
-                            <AlertTriangle className="size-2.5" />
-                            <span>
-                              {e.expiringAlerts.some(
-                                (a) => a.status === "expired"
-                              )
+                        <p className="truncate text-[11px] font-medium uppercase text-muted-foreground">
+                          {e.jobDesignation}
+                        </p>
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground tabular-nums">
+                          {e.employeeCode ?? "—"} ·{" "}
+                          <NationalityDisplay nationality={e.nationality} />
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0">
+                      <StatusBadge
+                        status={mapStatus(e.employmentStatus)}
+                        label={e.employmentStatus}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Structured Details Grid */}
+                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-border/70 bg-[#FAF2EE]/60 p-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Mobile
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-mono text-xs font-medium text-foreground tabular-nums">
+                        <Phone
+                          className="size-3 shrink-0 text-[#8F7666]"
+                          aria-hidden="true"
+                        />
+                        {formatUaePhone(e.mobileNumber)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Emirates ID
+                      </span>
+                      <span className="font-mono text-xs font-medium text-foreground tabular-nums">
+                        {formattedEid ?? "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Documents
+                      </span>
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {hasAlerts ? (
+                          alerts.map((al, idx) => (
+                            <span
+                              key={idx}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap",
+                                al.status === "expired"
+                                  ? "bg-[#FEF2F2] text-[#991B1B]"
+                                  : "bg-[#FEF3C7] text-[#78350F]"
+                              )}
+                            >
+                              <AlertTriangle className="size-2.5" />
+                              {formatDocLabel(al.documentType, al.title)}{" "}
+                              {al.daysRemaining < 0
                                 ? "Expired"
-                                : "Expiring"}
+                                : `${al.daysRemaining}d left`}
                             </span>
+                          ))
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534] whitespace-nowrap">
+                            Docs Valid
                           </span>
                         )}
                       </div>
-                      <p className="text-xs uppercase text-muted-foreground">
-                        {e.jobDesignation}
-                      </p>
                     </div>
                   </div>
-                  <StatusBadge
-                    status={mapStatus(e.employmentStatus)}
-                    label={e.employmentStatus}
-                  />
-                </div>
-                <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
-                  <span className="text-muted-foreground">
-                    Joined {formatDubaiDate(e.joiningDate)} · {e.documentsCount}{" "}
-                    docs
-                  </span>
-                  <div className="text-right">
-                    <span
-                      className={
-                        e.employmentStatus === "RESIGNED" ||
-                        e.employmentStatus === "TERMINATED"
-                          ? "font-mono text-xs text-muted-foreground"
-                          : "font-mono font-semibold text-foreground"
-                      }
-                    >
-                      {e.employmentStatus === "RESIGNED" ||
-                      e.employmentStatus === "TERMINATED"
-                        ? "Not counted"
-                        : showSalaries
-                          ? formatAED(e.totalMonthlySalary)
-                          : "AED ••••••"}
+
+                  {/* Footer: Salary + Prev. Bal */}
+                  <div className="flex items-end justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {e.documentsCount} docs uploaded
                     </span>
-                    {e.previousSalaryBalance > 0 && (
-                      <p className="font-mono text-[11px] text-[#B45309]">
-                        Prev. Bal:{" "}
-                        {showSalaries
-                          ? formatAED(e.previousSalaryBalance)
-                          : "AED ••••"}
+                    <div className="text-right">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Monthly Salary
                       </p>
-                    )}
+                      <p
+                        className={
+                          stopped
+                            ? "font-mono text-xs text-muted-foreground"
+                            : "font-mono text-sm font-semibold text-foreground tabular-nums"
+                        }
+                      >
+                        {stopped
+                          ? "Not counted"
+                          : showSalaries
+                            ? formatAED(e.totalMonthlySalary)
+                            : "AED ••••••"}
+                      </p>
+                      {e.previousSalaryBalance > 0 && (
+                        <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
+                          Prev. Bal:{" "}
+                          {showSalaries
+                            ? formatAED(e.previousSalaryBalance)
+                            : "AED ••••"}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
-        )}
+                </CardContent>
+              </Card>
+            </Link>
+          );
+        }}
       />
 
       <Pagination
