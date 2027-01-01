@@ -488,6 +488,9 @@ export function CreateOrderSheet({
     >
       <SheetContent
         side="bottom"
+        onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
         className={
           createdLinkResult ? "md:max-w-xl" : "md:max-w-5xl lg:max-w-6xl"
         }

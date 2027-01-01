@@ -56,6 +56,7 @@ export interface EmployeeListItem {
   allowances: number;
   totalMonthlySalary: number;
   previousSalaryBalance: number;
+  netBalance?: number;
   joiningDate: string;
   documentsCount: number;
   expiringAlerts?: Array<{
@@ -358,15 +359,15 @@ export function EmployeesWorkspace({
       ),
     },
     {
-      key: "salary",
+      key: "balance",
       header: (
         <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-          <span>Monthly Salary</span>
+          <span>Balance</span>
           <button
             type="button"
             onClick={() => setShowSalaries((v) => !v)}
-            aria-label={showSalaries ? "Hide salaries" : "Show salaries"}
-            title={showSalaries ? "Hide salaries" : "Show salaries"}
+            aria-label={showSalaries ? "Hide balances" : "Show balances"}
+            title={showSalaries ? "Hide balances" : "Show balances"}
             className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-[#D4C3BB]/80 bg-[#FAF2EE] text-[#543825] transition-all duration-150 hover:bg-[#F3DBCE] active:scale-90 cursor-pointer"
           >
             {showSalaries ? (
@@ -379,37 +380,30 @@ export function EmployeesWorkspace({
       ),
       className: "px-2 text-right whitespace-nowrap",
       cell: (e) => {
-        const stopped =
-          e.employmentStatus === "RESIGNED" ||
-          e.employmentStatus === "TERMINATED";
+        const balance = e.netBalance ?? e.previousSalaryBalance;
+        if (!showSalaries) {
+          return (
+            <span className="font-mono text-[13px] font-semibold text-muted-foreground tabular-nums">
+              AED ••••••
+            </span>
+          );
+        }
+        if (balance === 0) {
+          return (
+            <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534] whitespace-nowrap">
+              Settled
+            </span>
+          );
+        }
         return (
-          <div className="text-right space-y-0.5 whitespace-nowrap">
-            <p
-              className={
-                stopped
-                  ? "font-mono text-xs text-muted-foreground"
-                  : "font-mono text-[13px] font-semibold text-foreground tabular-nums"
-              }
-            >
-              {stopped
-                ? "Not counted"
-                : showSalaries
-                  ? formatAED(e.totalMonthlySalary)
-                  : "AED ••••••"}
-            </p>
-            {e.previousSalaryBalance > 0 ? (
-              <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums whitespace-nowrap">
-                Prev. Bal:{" "}
-                {showSalaries
-                  ? formatAED(e.previousSalaryBalance)
-                  : "AED ••••"}
-              </p>
-            ) : (
-              !stopped && (
-                <p className="text-[11px] text-muted-foreground">Settled</p>
-              )
+          <span
+            className={cn(
+              "font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap",
+              balance > 0 ? "text-[#B45309]" : "text-emerald-700"
             )}
-          </div>
+          >
+            {formatAED(balance)}
+          </span>
         );
       },
     },
@@ -644,7 +638,7 @@ export function EmployeesWorkspace({
           ) : (
             <Eye className="size-3.5 text-[#543825]" />
           )}
-          <span>{showSalaries ? "Hide Salary" : "Show Salary"}</span>
+          <span>{showSalaries ? "Hide Balance" : "Show Balance"}</span>
         </Button>
 
         <Button
@@ -694,9 +688,6 @@ export function EmployeesWorkspace({
           />
         }
         renderMobileCard={(e) => {
-          const stopped =
-            e.employmentStatus === "RESIGNED" ||
-            e.employmentStatus === "TERMINATED";
           const alerts = e.expiringAlerts ?? [];
           const hasAlerts = alerts.length > 0;
           const formattedEid = e.emiratesIdNumber
@@ -797,34 +788,33 @@ export function EmployeesWorkspace({
                     </div>
                   </div>
 
-                  {/* Footer: Salary + Prev. Bal */}
-                  <div className="flex items-end justify-between gap-2 border-t border-border pt-2.5 text-xs">
+                  {/* Footer: Balance */}
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
                     <span className="text-[11px] font-medium text-muted-foreground">
                       {e.documentsCount} docs uploaded
                     </span>
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Monthly Salary
+                        Balance
                       </p>
-                      <p
-                        className={
-                          stopped
-                            ? "font-mono text-xs text-muted-foreground"
-                            : "font-mono text-sm font-semibold text-foreground tabular-nums"
-                        }
-                      >
-                        {stopped
-                          ? "Not counted"
-                          : showSalaries
-                            ? formatAED(e.totalMonthlySalary)
-                            : "AED ••••••"}
-                      </p>
-                      {e.previousSalaryBalance > 0 && (
-                        <p className="font-mono text-[11px] font-medium text-[#B45309] tabular-nums">
-                          Prev. Bal:{" "}
-                          {showSalaries
-                            ? formatAED(e.previousSalaryBalance)
-                            : "AED ••••"}
+                      {!showSalaries ? (
+                        <p className="font-mono text-sm font-semibold text-muted-foreground tabular-nums">
+                          AED ••••••
+                        </p>
+                      ) : (e.netBalance ?? e.previousSalaryBalance) === 0 ? (
+                        <span className="mt-0.5 inline-flex items-center rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">
+                          Settled
+                        </span>
+                      ) : (
+                        <p
+                          className={cn(
+                            "font-mono text-sm font-semibold tabular-nums",
+                            (e.netBalance ?? e.previousSalaryBalance) > 0
+                              ? "text-[#B45309]"
+                              : "text-emerald-700"
+                          )}
+                        >
+                          {formatAED(e.netBalance ?? e.previousSalaryBalance)}
                         </p>
                       )}
                     </div>

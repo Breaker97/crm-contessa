@@ -95,6 +95,12 @@ export async function listEmployees(params: {
             expiresAt: true,
           },
         },
+        salaryTransactions: {
+          select: {
+            transactionType: true,
+            amount: true,
+          },
+        },
       },
     }),
     db.employee.count({ where: { employmentStatus: "ACTIVE" } }),
@@ -153,6 +159,25 @@ export async function listEmployees(params: {
           };
         });
 
+      const previousBalanceNum = Number(e.previousSalaryBalance);
+      let totalAdditions = 0;
+      let totalDeductions = 0;
+      let totalPayments = 0;
+      for (const tx of e.salaryTransactions) {
+        const amt = Number(tx.amount);
+        if (tx.transactionType === "ADDITION") totalAdditions += amt;
+        else if (tx.transactionType === "DEDUCTION") totalDeductions += amt;
+        else if (tx.transactionType === "PAYMENT") totalPayments += amt;
+      }
+      const netBalance = Number(
+        (
+          previousBalanceNum +
+          totalAdditions -
+          totalDeductions -
+          totalPayments
+        ).toFixed(2)
+      );
+
       return {
         id: e.id,
         employeeCode: e.employeeCode,
@@ -168,7 +193,8 @@ export async function listEmployees(params: {
         basicSalary: Number(e.basicSalary),
         allowances: Number(e.allowances),
         totalMonthlySalary: Number(e.totalMonthlySalary),
-        previousSalaryBalance: Number(e.previousSalaryBalance),
+        previousSalaryBalance: previousBalanceNum,
+        netBalance,
         joiningDate: e.joiningDate.toISOString(),
         documentsCount: e._count.documents,
         expiringAlerts,
