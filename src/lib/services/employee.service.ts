@@ -87,10 +87,10 @@ export async function listEmployees(params: {
         documents: {
           where: {
             isCurrent: true,
-            expiresAt: { not: null },
           },
           select: {
             documentType: true,
+            documentNumber: true,
             title: true,
             expiresAt: true,
           },
@@ -127,8 +127,15 @@ export async function listEmployees(params: {
         }
       }
 
+      const emiratesIdDoc = e.documents.find(
+        (d) =>
+          d.documentType === "EMIRATES_ID" &&
+          Boolean(d.documentNumber && d.documentNumber.trim())
+      );
+
       const expiringAlerts = e.documents
         .filter((d) => {
+          if (!d.expiresAt) return false;
           const st = getExpiryStatus(d.expiresAt);
           return st === "expiring" || st === "expired";
         })
@@ -152,6 +159,7 @@ export async function listEmployees(params: {
         fullName: e.fullName,
         photoUrl,
         passportNumber: e.passportNumber,
+        emiratesIdNumber: emiratesIdDoc?.documentNumber ?? null,
         nationality: e.nationality,
         mobileNumber: e.mobileNumber,
         jobDesignation: e.jobDesignation,

@@ -16,7 +16,13 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { cn, formatAED, formatDubaiDate, formatUaePhone } from "@/lib/utils";
+import {
+  cn,
+  formatAED,
+  formatDubaiDate,
+  formatEmiratesId,
+  formatUaePhone,
+} from "@/lib/utils";
 import { NationalityDisplay } from "@/components/employees/nationality-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,6 +46,7 @@ export interface EmployeeListItem {
   fullName: string;
   photoUrl: string | null;
   passportNumber: string;
+  emiratesIdNumber?: string | null;
   nationality: string;
   mobileNumber: string;
   jobDesignation: string;
@@ -278,6 +285,9 @@ export function EmployeesWorkspace({
       cell: (e) => {
         const alerts = e.expiringAlerts ?? [];
         const hasAlerts = alerts.length > 0;
+        const formattedEid = e.emiratesIdNumber
+          ? formatEmiratesId(e.emiratesIdNumber)
+          : null;
 
         return (
           <div className="space-y-1 text-xs">
@@ -288,10 +298,23 @@ export function EmployeesWorkspace({
               />
               <span>{formatUaePhone(e.mobileNumber)}</span>
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Passport
+              </span>
+              <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
                 {e.passportNumber}
               </span>
+            </div>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                EID
+              </span>
+              <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
+                {formattedEid ?? "—"}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               {hasAlerts ? (
                 alerts.map((al, idx) => (
                   <span
